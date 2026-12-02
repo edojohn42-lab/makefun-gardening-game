@@ -1,43 +1,47 @@
-// garden.js — the garden itself: four terraced beds of eight plots, the soil moisture each bed carries, the sun tank that catches rain and releases it at dusk (SUNFALL), and every rule that changes a plant. Panels only read this state.
+// garden.js — the garden: terraced beds of plots, soil moisture, the sun
+// tank and SUNFALL, and every rule that changes a plant. Panels only read.
 
 import { CROP_BY_ID, stageOf } from './crops.js';
 import { FAIR_DAYS, SEASON_DAYS, SEASON_TURN, SUNFEST_QUOTA, WEATHERS, makeCalendar } from './season.js';
 import { JAR_SUNFEST_COINS, JAR_TYPES, settleFair } from './fairs.js';
 
-export const BED_COUNT = 4;
+/** Sun beds (zone 1); beds past these are the Moon Terrace. */
+export const SUN_BEDS = 4;
+/** All beds: 4 sun terraces + the Moon Terrace's 2. */
+export const BED_COUNT = 6;
 export const PLOTS_PER_BED = 8;
 export const PLOT_COUNT = BED_COUNT * PLOTS_PER_BED;
 
-/** Water the sun tank holds before the Sun Tank upgrade. */
+/** Tank capacity before the Sun Tank upgrade. */
 export const TANK_BASE_CAP = 60;
 export const TANK_UPGRADED_CAP = 140;
-/** A bed's SUNFALL share stops here — topped up, never flooded. */
+/** A bed's SUNFALL share stops here — never flooded. */
 export const SUNFALL_TARGET = 85;
 
-/** The four beds' own names. */
-export const BED_NAMES = ['Sun Terrace', 'Clover Step', 'Dew Hollow', 'High Bed'];
+/** The six beds' own names — four in the sun, two on the Moon Terrace. */
+export const BED_NAMES = ['Sun Terrace', 'Clover Step', 'Dew Hollow', 'High Bed', 'Moon Terrace', 'Moonrise Step'];
 
-/** Watering-can tiers: charges refilled every morning. */
+/** Can tiers: charges refilled every morning. */
 export const CAN_TIERS = [
   { name: 'Tin Can', charges: 4 },
   { name: 'Copper Can', charges: 6 },
   { name: 'Sunspout Can', charges: 10 },
 ];
 
-/** Moisture a single watering pour adds to one bed. */
+/** Moisture one pour adds to a bed. */
 export const POUR_WATER = 34;
-/** Moisture a sprinkler adds to its own bed every morning. */
+/** Moisture a sprinkler adds to its bed each morning. */
 export const SPRINKLER_WATER = 12;
-/** Moisture for a full growth step overnight. */
+/** Moisture for a full overnight growth step. */
 export const MOIST_FULL = 35;
-/** Moisture for a half step overnight; below it, the crop goes thirsty. */
+/** Moisture for a half step; below it, thirst. */
 export const MOIST_HALF = 15;
 
-/** The twenty feats, in journal order. */
+/** The twenty-one feats, in journal order. */
 export const FEATS = [
   { id: 'first-sprout', name: 'First Sprout', hint: 'See a crop reach Sprout' },
   { id: 'first-harvest', name: 'First Harvest', hint: 'Harvest any ripe crop' },
-  { id: 'full-house', name: 'Full House', hint: 'All 32 plots planted at once' },
+  { id: 'full-house', name: 'Full House', hint: 'All 32 sun plots planted at once' },
   { id: 'five-stages', name: 'Five Seasons in One Bed', hint: 'One bed shows all 5 stages at once' },
   { id: 'rain-dancer', name: 'Rain Dancer', hint: 'Harvest on a rain or storm day' },
   { id: 'market-day', name: 'Market Timing', hint: 'Sell on a market day (+25%)' },
@@ -55,9 +59,10 @@ export const FEATS = [
   { id: 'rule-harvest', name: 'Rule Keeper', hint: 'Harvest a crop with a rule of its own' },
   { id: 'big-crate', name: 'The Heavy Cart', hint: 'Sell one crate for 200+ coins' },
   { id: 'storm-clean', name: 'Storm Clean', hint: 'Harvest a ripe crop unbruised the morning after a storm' },
+  { id: 'moon-gardener', name: 'Moon Gardener', hint: 'Harvest a crop from the Moon Terrace' },
 ];
 
-/** A fresh garden on Day 1 of a season dealt from `seed`. */
+/** A fresh garden, Day 1 of a season dealt from `seed`. */
 export function createGarden(seed) {
   const beds = [];
   for (let b = 0; b < BED_COUNT; b++) {
@@ -115,8 +120,11 @@ export const stageAt = (state, bed, plot) => {
   const cell = plotAt(state, bed, plot);
   return cell ? stageOf(cell.progress, CROP_BY_ID[cell.cropId].days) : -1;
 };
-/** A bed is guarded when the scarecrow stands on it or next to it. */
-export const bedGuarded = (state, bed) => state.scarecrowBed >= 0 && Math.abs(state.scarecrowBed - bed) <= 1;
+/** Zone of a bed: 0 = sun terraces, 1 = the Moon Terrace. */
+export const zoneOf = (bed) => (bed < SUN_BEDS ? 0 : 1);
+/** A bed is guarded when the scarecrow stands on/near it, same zone. */
+export const bedGuarded = (state, bed) => state.scarecrowBed >= 0
+  && Math.abs(state.scarecrowBed - bed) <= 1 && zoneOf(state.scarecrowBed) === zoneOf(bed);
 /** Beds the dawn crows would raid tomorrow. */
 export const unguardedBeds = (state) => {
   let n = 0;
@@ -128,11 +136,14 @@ export const unguardedBeds = (state) => {
 export function plant(state, bed, plot) {
   if (plotAt(state, bed, plot)) return 'That plot is already planted.';
   const cropId = state.selectedSeed;
-  if (!state.seeds[cropId]) return `No ${CROP_BY_ID[cropId].name} seeds left — buy more at the market (M).`;
+  const crop = CROP_BY_ID[cropId];
+  if (crop.moon && bed < SUN_BEDS) return `${crop.name} grows by moonlight — plant it on the Moon Terrace (Beds 5–6).`;
+  if (!crop.moon && bed >= SUN_BEDS) return `The Moon Terrace grows night crops only — ${crop.name} wants the sun terraces.`;
+  if (!state.seeds[cropId]) return `No ${crop.name} seeds left — buy more at the market (M).`;
   state.seeds[cropId] -= 1;
   state.beds[bed].plots[plot] = { cropId, progress: state.trowel ? 0.5 : 0, dryDays: 0, bruised: false };
   checkFeats(state);
-  return `Planted ${CROP_BY_ID[cropId].name} — ripe in ${CROP_BY_ID[cropId].days} watered days.`;
+  return `Planted ${crop.name} — ripe in ${crop.days} watered days.`;
 }
 
 /** Pour one can charge over a whole bed. */
@@ -145,7 +156,7 @@ export function waterBed(state, bed) {
   return `Watered bed ${bed + 1} — soil at ${Math.round(b.moisture)}%.`;
 }
 
-/** Scatter one selected seed to the birds: fed birds answer tonight's crows and beetles. */
+/** Scatter a seed to the birds: fed birds answer tonight's crows/beetles. */
 export function feedBirds(state) {
   if (state.birdGuard) return 'The birds are already fed and watching.';
   const crop = CROP_BY_ID[state.selectedSeed];
@@ -155,7 +166,7 @@ export function feedBirds(state) {
   return `Scattered a ${crop.name} seed — the birds will answer tonight's pests.`;
 }
 
-/** Spend one can charge on the Sunfest boiler: five kettles steam out a 50-coin bonus. Water's second use. */
+/** Spend a can charge on the Sunfest boiler: a 50-coin bonus. Water's second use. */
 export function fillBoiler(state) {
   if (state.boiler >= 5) return 'The Sunfest boiler is full — five kettles, ready to steam.';
   if (state.canLeft <= 0) return 'The can is empty — it refills at dawn.';
@@ -164,7 +175,7 @@ export function fillBoiler(state) {
   return `Kettle ${state.boiler} of 5 into the Sunfest boiler — a full boiler pays 50 coins at the Sunfest.`;
 }
 
-/** Harvest a ripe plot into the cart inventory. */
+/** Harvest a ripe plot into the cart. */
 export function harvest(state, bed, plot) {
   const cell = plotAt(state, bed, plot);
   if (!cell || stageAt(state, bed, plot) < 4) return 'Not ripe yet.';
@@ -176,17 +187,19 @@ export function harvest(state, bed, plot) {
   state.weekFamilyHarvest[crop.family] = (state.weekFamilyHarvest[crop.family] || 0) + 1;
   state.familiesHarvested[crop.family] = true;
   const w = weatherOf(state);
-  if (w.rain > 0) unlockFeat(state, 'rain-dancer');
-  if (cell.cropId === 'sunmelon') unlockFeat(state, 'sunmelon');
-  if (crop.rule) unlockFeat(state, 'rule-harvest');
-  if (!cell.bruised && state.day >= 2 && state.calendar[state.day - 2] === 'STORM') unlockFeat(state, 'storm-clean');
-  unlockFeat(state, 'first-harvest');
+  if (w.rain > 0) unlockF(state, 'rain-dancer');
+  if (cell.cropId === 'sunmelon') unlockF(state, 'sunmelon');
+  if (crop.rule) unlockF(state, 'rule-harvest');
+  if (!cell.bruised && state.day >= 2 && state.calendar[state.day - 2] === 'STORM') unlockF(state, 'storm-clean');
+  unlockF(state, 'first-harvest');
+  if (bed >= SUN_BEDS) unlockF(state, 'moon-gardener');
   state.log.push(`Day ${state.day}: harvested ${crop.name}${cell.bruised ? ' (bruised)' : ''}`);
   checkFeats(state);
   return `Harvested ${crop.name} — take it to the cart to sell.`;
 }
 
-/** Preserve one harvested crop into a pantry jar: the harvest's second use. The crop decides the jar; each jar type carries its own fair points in its week, plus 6 coins at the Sunfest. Always the cheapest in the crate. */
+/** Preserve a harvested crop into a pantry jar: the crop decides
+ *  the jar; jars carry fair points + 6 Sunfest coins. Cheapest first. */
 export function preserveCrate(state) {
   const cheapest = Object.keys(state.harvest)
     .sort((a, z) => CROP_BY_ID[a].sell - CROP_BY_ID[z].sell)[0];
@@ -205,7 +218,7 @@ export function preserveCrate(state) {
   return `Preserved ${crop.name} as ${jar.name} — +${jar.points} fair points this week, and jars pay ${JAR_SUNFEST_COINS} coins each at the Sunfest. Pantry: ${state.jars} jar${state.jars === 1 ? '' : 's'}, ${Object.keys(state.pantry).length} of 6 kinds.`;
 }
 
-/** The one context action: plant an empty plot, water a thirsty bed, harvest a ripe crop. */
+/** The context action: plant empty, water thirsty, harvest ripe. */
 export function tendPlot(state, bed, plot) {
   const cell = plotAt(state, bed, plot);
   if (!cell) return plant(state, bed, plot);
@@ -213,7 +226,7 @@ export function tendPlot(state, bed, plot) {
   return waterBed(state, bed);
 }
 
-/** End the day: tonight's weather falls, crops grow by their bed's water, beds dry, dawn events land, the can refills. Returns summary lines. */
+/** End the day: weather, growth on bed water, drying, dawn events. */
 export function advanceDay(state) {
   const lines = [];
   const today = weatherOf(state);
@@ -225,15 +238,15 @@ export function advanceDay(state) {
   const rain = Math.max(today.rain, 0);
   if (rain > 0) for (const bed of state.beds) bed.moisture = Math.min(100, bed.moisture + rain);
 
-  // The sun tank catches the day's rain, then SUNFALL: at dusk it
-  // releases down the terraces — an even share per bed, each topped
-  // toward SUNFALL_TARGET — before growth drinks.
+  // The tank catches the rain, then SUNFALL releases it at dusk:
+  // an even share per sun bed, topped toward SUNFALL_TARGET,
+  // pre-growth. The Moon Terrace drinks rain and the can only.
   if (rain > 0) state.tank = Math.min(state.tankCap, state.tank + rain);
   const sunfall = BED_NAMES.map((name) => ({ name, flow: 0 }));
   if (state.tank > 0) {
-    let share = state.tank / BED_COUNT;
+    let share = state.tank / SUN_BEDS;
     for (let pass = 0; pass < 2 && state.tank > 0.01; pass++) {
-      for (let b = 0; b < BED_COUNT && state.tank > 0.01; b++) {
+      for (let b = 0; b < SUN_BEDS && state.tank > 0.01; b++) {
         const room = Math.max(0, SUNFALL_TARGET - state.beds[b].moisture);
         const give = Math.min(state.tank, room, pass === 0 ? share : room);
         if (give > 0) {
@@ -249,12 +262,11 @@ export function advanceDay(state) {
   const sunfallTotal = sunfall.reduce((n, s) => n + s.flow, 0);
   if (sunfallTotal > 0) {
     lines.push(`SUNFALL — the tank released ${sunfallTotal} water down the terraces at dusk.`);
-    if (sunfallTotal >= 15) unlockFeat(state, 'sunfall');
+    if (sunfallTotal >= 15) unlockF(state, 'sunfall');
   }
 
-  // Growth: a crop drinks from its own bed's moisture. Ruled crops
-  // bend the thresholds; sun-drunk and rain-loving crops take a
-  // bonus half step when their weather came.
+  // Growth: a crop drinks its bed's moisture. Ruled crops bend the
+  // thresholds; sun-drunk/rain-loving take a bonus half step.
   let grew = 0;
   let wilted = 0;
   let died = 0;
@@ -286,7 +298,7 @@ export function advanceDay(state) {
         grew++;
         bedStats[b].grew++;
         if (after === 4) bedStats[b].ripe++;
-        if (before < 1 && after >= 1) unlockFeat(state, 'first-sprout');
+        if (before < 1 && after >= 1) unlockF(state, 'first-sprout');
         lines.push(`${CROP_BY_ID[cell.cropId].name} (${BED_NAMES[b]}) reached ${['Seed', 'Sprout', 'Leafing', 'Budding', 'Ripe'][after]}.`);
       }
       if (cell.dryDays === 2) { wilted++; bedStats[b].wilted++; }
@@ -300,7 +312,7 @@ export function advanceDay(state) {
     if (thirsty) bed.moisture = Math.max(0, bed.moisture - thirsty * 3);
   }
 
-  // The day's sun dries the beds; sprinklers top theirs up at dawn.
+  // Sun dries the beds; sprinklers top theirs at dawn.
   // On a SUNFALL night the Sluice halves the drying.
   const evap = state.sluice && sunfallTotal > 0 ? today.evap / 2 : today.evap;
   for (const bed of state.beds) {
@@ -316,7 +328,7 @@ export function advanceDay(state) {
       const crop = CROP_BY_ID[cell.cropId];
       if (crop.hardy) continue; // hardy rows shrug the storm off entirely
       const stage = stageOf(cell.progress, crop.days);
-      // Ripe crops bruise; fragile rows bruise from Budding.
+      // Ripe crops bruise; fragile rows from Budding.
       if (stage >= 4 || (crop.fragile && stage >= 3)) { cell.bruised = true; bruised++; }
     }
     if (bruised) lines.push(`The storm bruised ${bruised} crop${bruised > 1 ? 's' : ''} — they sell for half.`);
@@ -328,7 +340,7 @@ export function advanceDay(state) {
     let taken = 0;
     for (let b = 0; b < BED_COUNT; b++) {
       if (bedGuarded(state, b)) continue;
-      // Crows take pest-bait rows first, then the furthest-grown crop.
+      // Crows take pest-bait first, then the furthest-grown.
       let best = -1;
       let bestScore = -1;
       state.beds[b].plots.forEach((cell, p) => {
@@ -368,14 +380,14 @@ export function advanceDay(state) {
   state.canLeft = CAN_TIERS[state.canTier].charges;
   if (endedDay === SEASON_TURN) {
     lines.push('THE SEASON TURNS — Highsun gives way to the Harvest Moon.');
-    unlockFeat(state, 'two-seasons');
+    unlockF(state, 'two-seasons');
   }
   let fair = null;
   const noteFair = (f) => {
     if (!f) return;
     if (f.rank === 1) {
-      unlockFeat(state, 'fair-crown');
-      if (f.nemesisStruck) unlockFeat(state, 'nemesis-down');
+      unlockF(state, 'fair-crown');
+      if (f.nemesisStruck) unlockF(state, 'nemesis-down');
     }
   };
   if (FAIR_DAYS.includes(endedDay)) { fair = settleFair(state, endedDay); noteFair(fair); }
@@ -397,8 +409,8 @@ export function advanceDay(state) {
     fair = settleFair(state, SEASON_DAYS);
     noteFair(fair);
     state.won = state.earned >= SUNFEST_QUOTA;
-    unlockFeat(state, 'season-end');
-    if (state.won) unlockFeat(state, 'quota');
+    unlockF(state, 'season-end');
+    if (state.won) unlockF(state, 'quota');
   }
   state.lastNight = {
     lines,
@@ -413,33 +425,35 @@ export function advanceDay(state) {
   return state.lastNight;
 }
 
-/** Count of plots currently planted. */
+/** Plots currently planted. */
 export function plantedCount(state) {
   let n = 0;
   for (const bed of state.beds) for (const cell of bed.plots) if (cell) n++;
   return n;
 }
 
-function unlockFeat(state, id) {
+function unlockF(state, id) {
   if (!state.feats[id]) state.feats[id] = state.day;
 }
 
-/** Total-derived feats are checked after every change. */
+/** Total-derived feats, checked after every change. */
 export function checkFeats(state) {
-  if (plantedCount(state) >= PLOT_COUNT) unlockFeat(state, 'full-house');
-  if (state.earned >= 100) unlockFeat(state, 'coin-100');
-  if (Object.keys(state.pantry).length >= 6) unlockFeat(state, 'jar-rainbow');
+  let sunPlanted = 0;
+  for (let b = 0; b < SUN_BEDS; b++) for (const cell of state.beds[b].plots) if (cell) sunPlanted++;
+  if (sunPlanted >= SUN_BEDS * PLOTS_PER_BED) unlockF(state, 'full-house');
+  if (state.earned >= 100) unlockF(state, 'coin-100');
+  if (Object.keys(state.pantry).length >= 6) unlockF(state, 'jar-rainbow');
   if (state.earned >= SUNFEST_QUOTA) {
-    unlockFeat(state, 'quota');
-    if (state.day <= 49) unlockFeat(state, 'early-quota');
+    unlockF(state, 'quota');
+    if (state.day <= 49) unlockF(state, 'early-quota');
   }
-  if (Object.keys(state.familiesHarvested).length >= 3) unlockFeat(state, 'all-families');
+  if (Object.keys(state.familiesHarvested).length >= 3) unlockF(state, 'all-families');
   for (let b = 0; b < BED_COUNT; b++) {
     const stages = new Set();
     for (let p = 0; p < PLOTS_PER_BED; p++) {
       const s = stageAt(state, b, p);
       if (s >= 0) stages.add(s);
     }
-    if (stages.size >= 5) unlockFeat(state, 'five-stages');
+    if (stages.size >= 5) unlockF(state, 'five-stages');
   }
 }

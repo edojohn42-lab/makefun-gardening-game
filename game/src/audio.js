@@ -1,8 +1,9 @@
-// audio.js — tiny WebAudio garden sounds, synthesised in code (no assets; fully offline). One function per action; safe before the first gesture — the context is created lazily on unlock.
+// audio.js — tiny WebAudio sounds, synthesised (no assets, offline).
+// One function per action; the context is created lazily on unlock.
 
 let context = null;
 
-/** Create/resume the context from a user gesture. */
+/** Create/resume the context from a gesture. */
 export function unlockAudio() {
   if (!context) {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -25,7 +26,7 @@ function tone(freq, seconds, type = 'sine', gain = 0.08, when = 0) {
   osc.stop(t0 + seconds);
 }
 
-/** Soft thud-pop as a seed goes in. */
+/** Thud-pop as a seed goes in. */
 export const sfxPlant = () => { tone(220, 0.09, 'triangle', 0.1); tone(330, 0.07, 'sine', 0.06, 0.04); };
 /** Sprinkle ticks while the can pours. */
 export const sfxWater = () => { for (let i = 0; i < 5; i++) tone(900 + Math.random() * 500, 0.05, 'sine', 0.03, i * 0.05); };

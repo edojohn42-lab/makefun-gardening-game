@@ -1,4 +1,5 @@
-// crops.js — the crop catalogue: twenty-four crops in three families, each with its own schedule, prices, silhouette and jar. Fifteen carry a RULE of their own.
+// crops.js — the catalogue: twenty-seven crops in three families, each
+// with its schedule, prices, silhouette and jar. Twenty-one carry a RULE.
 
 /** The five growth stages, in order. */
 export const STAGE_NAMES = ['Seed', 'Sprout', 'Leafing', 'Budding', 'Ripe'];
@@ -10,15 +11,14 @@ export function stageOf(progress, growDays) {
 }
 
 /**
- * The twenty-four crops. `days` = good-watered days to ripe; `shape` picks the
- * drawn silhouette; `leaf`/`fruit` its colours; `jar` its pantry preserve.
- * Rule flags (enforced by garden/market, printed on the market card):
- *   drink: 2 — bed loses extra water overnight · frugal — full step on half
- *   water, wilts only in dust · deepRoot — full step at 25% soil, half at 10% ·
- *   hardy — storms never bruise · fragile — storms bruise from Budding ·
- *   pestBait — beetles chew at Budding, crows take it first · sunDrunk — +½
- *   step on Sun days · rainLover — +½ step on rainy nights · fairStar — +50%
- *   fair points.
+ * The twenty-seven crops: `days` to ripe, `shape` the silhouette,
+ * `leaf`/`fruit` colours, `jar` the pantry preserve. Rule flags
+ * (enforced by garden/market, printed on the card):
+ *   drink — bed dries faster · frugal — full step on half water ·
+ *   deepRoot — full step at 25% soil · hardy — storm-proof ·
+ *   fragile — bruises from Budding · pestBait — crows take it first ·
+ *   sunDrunk — +½ on Sun days · rainLover — +½ on rainy nights ·
+ *   fairStar — +50% fair points · moon — the Moon Terrace only.
  */
 export const CROPS = [
   { id: 'dawnradish', name: 'Dawnradish', family: 'Roots', seed: 3, sell: 7, days: 1, shape: 'bulb', leaf: '#4caf50', fruit: '#f2f0e4', jar: 'pickle', frugal: true },
@@ -45,9 +45,12 @@ export const CROPS = [
   { id: 'moonmelon', name: 'Moonmelon', family: 'Fruits', seed: 16, sell: 52, days: 7, shape: 'gourd', leaf: '#3d9950', fruit: '#37b8a5', jar: 'marmalade', rainLover: true },
   { id: 'cindermelon', name: 'Cindermelon', family: 'Fruits', seed: 24, sell: 95, days: 9, shape: 'gourd', leaf: '#459a4e', fruit: '#d96a2b', jar: 'marmalade', fairStar: true },
   { id: 'sunmelon', name: 'Sunmelon Royal', family: 'Fruits', seed: 30, sell: 120, days: 10, shape: 'gourd', leaf: '#459a4e', fruit: '#ffb400', jar: 'marmalade', fairStar: true },
+  { id: 'gloambeet', name: 'Gloambeet', family: 'Roots', seed: 14, sell: 44, days: 6, shape: 'bulb', leaf: '#3f7d8c', fruit: '#5a4fd0', jar: 'chutney', moon: true },
+  { id: 'moonlace', name: 'Moonlace', family: 'Greens', seed: 12, sell: 34, days: 5, shape: 'rosette', leaf: '#7fae9d', fruit: '#dfe9d8', jar: 'salt', moon: true },
+  { id: 'gloamberry', name: 'Gloamberry', family: 'Fruits', seed: 11, sell: 31, days: 4, shape: 'bush', leaf: '#2f6d5a', fruit: '#b48ae0', jar: 'jam', moon: true },
 ];
 
-/** Rule wording lives once, here: each crop's printed rule is derived from the flag it carries. */
+/** Rule wording lives once: derived from each crop's flag. */
 const RULE_TEXT = {
   frugal: 'FRUGAL — a full step on half water; wilts only in dust',
   deepRoot: 'DEEP ROOT — full step at 25% soil, half at 10%',
@@ -58,6 +61,7 @@ const RULE_TEXT = {
   rainLover: 'RAIN LOVER — an extra half step on rainy nights',
   fragile: 'FRAGILE — storms bruise it from Budding, not just ripe',
   fairStar: 'FAIR STAR — worth half as much again in fair points',
+  moon: 'MOONLIT — the Moon Terrace only, by moonlight',
 };
 for (const crop of CROPS) {
   const flag = Object.keys(RULE_TEXT).find((k) => crop[k]);

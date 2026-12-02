@@ -1,55 +1,55 @@
-// render.js — all canvas drawing, as layered vector illustration:
-// terraced hillside in the day's own light, structured crops, well,
-// cart, scarecrow, and the gardener as a vector character. Pure
-// drawing: reads state + view, never changes the game.
-// (The 2D context is `c` throughout.)
+// render.js — all canvas drawing: terraced hillside in the day's light,
+// crops, well, cart, scarecrow, gardener. Pure drawing; context is `c`.
 
 import { CROP_BY_ID } from './crops.js';
-import { BED_COUNT, BED_NAMES, PLOTS_PER_BED, stageAt } from './garden.js';
+import { BED_COUNT, BED_NAMES, PLOTS_PER_BED, SUN_BEDS, stageAt, zoneOf } from './garden.js';
 
 export const VIEW_W = 1160;
 export const VIEW_H = 660;
 const SKY_H = 84;
-const TERRACE_TOP = 104;
-const TERRACE_STEP = 126;
+const TTOP = 104;
+const TSTEP = 126;
+/** World x where the Moon Terrace begins (zone 1 spans 0..1160). */
+export const ZONE2_X = 1280;
+const bedX = (bed) => (zoneOf(bed) ? ZONE2_X : 0);
+const bedRow = (bed) => (zoneOf(bed) ? bed - SUN_BEDS : bed);
 
-// Centre of a plot's soil mound. */
+// A plot's soil-mound centre.
 export function plotCenter(bed, plot) {
-  return { x: 96 + plot * 122 + (bed % 2 ? 16 : 0), y: TERRACE_TOP + bed * TERRACE_STEP + 52 };
+  const row = bedRow(bed);
+  return { x: bedX(bed) + 96 + plot * 122 + (row % 2 ? 16 : 0), y: TTOP + row * TSTEP + 52 };
 }
-// Where the gardener stands to tend a plot. */
+// Where the gardener stands to tend a plot.
 export function gardenerSpot(bed, plot) {
   const c = plotCenter(bed, plot);
-  return { x: c.x + 64, y: TERRACE_TOP + bed * TERRACE_STEP + 108 };
+  return { x: c.x + 64, y: TTOP + bedRow(bed) * TSTEP + 108 };
 }
 
-// Gardener draw scale: ~2x the v1 figure. */
+// Gardener draw scale (~2x the v1 figure).
 export const GARDENER_SCALE = 2.0;
-/** The market cart's crate, where sale floaters rise from. */
+/** The cart's crate: sale floaters rise from here. */
 export const CART_POS = { x: 1086, y: 150 };
-/** The well, at the left of the top terrace. */
+/** The well, left of the top terrace. */
 export const WELL_POS = { x: 56, y: 624 };
-/** The sun tank, standing at the right end of the top terrace. */
+/** The sun tank, right end of the top terrace. */
 export const TANK_POS = { x: 1100, y: 236 };
 
-// Fresh view effects: floaters, particles, pose, SUNFALL glow, the
-// day's phase (0 dawn → 1 dusk, advanced by the player's actions),
-// the harvest bend's claim on the pose, the last pour's wet cell. */
+// Fresh view effects: floaters, particles, pose, SUNFALL glow, day
+// phase (0 dawn → 1 dusk), the bend's claim on the pose, last wet cell.
 export function createView() {
   return {
     floaters: [], particles: [], wateringBed: -1, wateringUntil: 0, gardener: { x: 0, y: 0 },
     pose: 'idle', sunfall: false, sunfallFlows: null, rival: null,
-    dayPhase: 0.16, bendUntil: 0, pourMark: null,
+    dayPhase: 0.16, bendUntil: 0, pourMark: null, camX: 0,
   };
 }
 
-/** Add a rising text floater at a canvas point. */
+/** A rising text floater at a canvas point. */
 export function addFloater(view, x, y, text, color = '#1d7a34') {
   view.floaters.push({ x, y, text, color, age: 0 });
 }
 
-/** The can's rose tip in world space, from the constants the can is
- *  drawn with: anchor (42, −46) at scale plus the rose's offset, by tilt. */
+/** The can's rose tip in world space, from the can's own draw constants. */
 export function roseTip(gx, gy, tilt) {
   const c = Math.cos(tilt);
   const s = Math.sin(tilt);
@@ -58,9 +58,8 @@ export function roseTip(gx, gy, tilt) {
   return { x: gx + (42 + rx) * GARDENER_SCALE, y: gy + (-46 + ry) * GARDENER_SCALE };
 }
 
-/** Spawn a pour as a solved ballistic stream: droplets leave the rose
- *  tip and land on the target plot's soil centre, on the loop's gravity
- *  (260), pre-spread along the arc. Marks its cell wet. */
+/** Spawn a pour as a solved ballistic stream: rose tip → target
+ *  plot's soil centre, on the loop's gravity (260). */
 export function pourParticles(view, bed, plot = 2) {
   const spot = gardenerSpot(bed, plot);
   const gx = view.gardener.x || spot.x;
@@ -88,7 +87,7 @@ export function pourParticles(view, bed, plot = 2) {
 
 /* ---------- colour + shape kit ---------- */
 
-/** Scale a #rrggbb colour: f < 1 darkens, f > 1 lightens. */
+/** Scale a #rrggbb colour (f<1 darkens, f>1 lightens). */
 function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16);
   let r = (n >> 16) & 255; let g = (n >> 8) & 255; let b = n & 255;
@@ -99,7 +98,7 @@ function shade(hex, f) {
   return `rgb(${r | 0},${g | 0},${b | 0})`;
 }
 
-/** Blend two #rrggbb colours, t of the way from a to b. */
+/** Blend two #rrggbb colours, t from a to b. */
 function mix(a, b, t) {
   const pa = parseInt(a.slice(1), 16); const pb = parseInt(b.slice(1), 16);
   const r = ((pa >> 16) & 255) + (((pb >> 16) & 255) - ((pa >> 16) & 255)) * t;
@@ -124,50 +123,48 @@ function roundRect(c, x, y, w, h, r, color) {
 
 const TAU = Math.PI * 2;
 const PI = Math.PI;
-/** The house display face, shared by every canvas headline. */
+/** The house display face for canvas headlines. */
 const DISP = '"Arial Black", "DejaVu Sans", system-ui, sans-serif';
 
-/** A plain filled circle (keeps the current fillStyle). */
+/** Filled circle (keeps the current fillStyle). */
 function dot(c, x, y, r, color) {
   if (color) c.fillStyle = color;
   c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
 }
 
-/** A linear gradient built from stop pairs [[offset, colour], ...]. */
+/** Linear gradient from stop pairs [[offset, colour], ...]. */
 function grad(c, x0, y0, x1, y1, stops) {
   const g = c.createLinearGradient(x0, y0, x1, y1);
   for (const [o, c] of stops) g.addColorStop(o, c);
   return g;
 }
 
-/** A radial gradient built from stop pairs [[offset, colour], ...]. */
+/** Radial gradient from stop pairs. */
 function rgrad(c, x, y, r, stops) {
   const g = c.createRadialGradient(x, y, 0, x, y, r);
   for (const [o, c] of stops) g.addColorStop(o, c);
   return g;
 }
 
-/** A filled circle lit by a radial gradient centred slightly sunward. */
+/** Circle lit by a radial gradient centred slightly sunward. */
 function puff(c, x, y, r, stops) {
   c.fillStyle = rgrad(c, x - r * 0.25, y - r * 0.3, r * 1.05, stops);
   dot(c, x, y, r);
 }
 
-/** A horizontal wood gradient for posts and stilts. */
+/** Horizontal wood gradient, for posts and stilts. */
 function woodV(c, x, light = '#a9713a', dark = '#6e451c') {
   return grad(c, x, 0, x + 7, 0, [[0, light], [1, dark]]);
 }
 
-/** Set stroke colour + width in one call. */
+/** Stroke colour + width in one call. */
 function pen(c, color, w) { c.strokeStyle = color; c.lineWidth = w; }
 
-/** The frame's light direction, set from the sun's arc: shadows
- *  fall away from the sun, longer when it hangs low. */
+/** Light direction from the sun's arc: shadows fall away, longer when low. */
 const LIGHT = { dx: 7, dy: 3, len: 1 };
 
-/** A soft-edged cast shadow: a fading radial-gradient ellipse thrown
- *  along the light vector. */
-function castShadow(c, x, y, rx, ry, alpha) {
+/** Soft cast shadow: a fading radial ellipse along the light vector. */
+function castSh(c, x, y, rx, ry, alpha) {
   const sx = x + LIGHT.dx * LIGHT.len;
   const sy = y + LIGHT.dy * LIGHT.len;
   c.fillStyle = rgrad(c, sx, sy, rx, [[0, `rgba(24,32,14,${alpha})`], [0.7, `rgba(24,32,14,${alpha * 0.45})`], [1, 'rgba(24,32,14,0)']]);
@@ -179,7 +176,7 @@ function castShadow(c, x, y, rx, ry, alpha) {
   c.restore();
 }
 
-// A veined leaf from the origin. */
+// A veined leaf from the origin.
 function leaf(c, x, y, ang, len, wid, color) {
   c.save();
   c.translate(x, y);
@@ -208,8 +205,8 @@ function leaf(c, x, y, ang, len, wid, color) {
   c.restore();
 }
 
-// A lit fruit: gradient sphere, fleck, ripe-glow halo when asked. */
-function fruitBall(c, x, y, r, color, glow = false) {
+// A lit fruit: gradient sphere, fleck, ripe halo when asked.
+function fruitB(c, x, y, r, color, glow = false) {
   if (glow) {
     const halo = c.createRadialGradient(x, y, 1, x, y, r * 2.1);
     halo.addColorStop(0, 'rgba(255,196,64,0.5)');
@@ -224,7 +221,7 @@ function fruitBall(c, x, y, r, color, glow = false) {
   c.beginPath(); c.arc(x, y, r - 0.6, PI * 1.05, PI * 1.5); c.stroke();
 }
 
-// A tapered gradient stem to (bend, -h). */
+// A tapered gradient stem to (bend, -h).
 function stem(c, bend, h, w, color) {
   const g = grad(c, 0, 0, bend, -h, [[0, shade(color, 0.8)], [1, shade(color, 1.18)]]);
   c.beginPath();
@@ -242,7 +239,7 @@ function stem(c, bend, h, w, color) {
   c.stroke();
 }
 
-/** A four-point sparkle, for water glints and SUNFALL droplets. */
+/** Four-point sparkle: water glints, SUNFALL droplets. */
 function sparkle(c, x, y, r, color) {
   c.fillStyle = color;
   c.beginPath();
@@ -254,8 +251,7 @@ function sparkle(c, x, y, r, color) {
   c.fill();
 }
 
-/** A fan of tapered sun rays around (x, y), r0 to r1, alternating
- *  rays longer by `alt`, each `w` wide at its base. */
+/** Tapered sun-ray fan around (x, y), r0→r1, alternating lengths. */
 function rayFan(c, x, y, r0, r1, alt, w, n, phase = 0) {
   c.beginPath();
   for (let r = 0; r < n; r++) {
@@ -270,12 +266,12 @@ function rayFan(c, x, y, r0, r1, alt, w, n, phase = 0) {
   c.fill();
 }
 
-/** Begin the ripe glow: a halo whose source is the ripe produce itself. */
+/** Begin the ripe glow: a halo sourced from the produce itself. */
 function glow(c, on, blur) {
   if (on) { c.save(); c.shadowColor = 'rgba(255,196,64,0.8)'; c.shadowBlur = blur; }
 }
 
-/** One water droplet: a teardrop path with a lit belly and a white fleck. */
+/** One water droplet: teardrop, lit belly, white fleck. */
 function droplet(c, x, y, r) {
   const g = grad(c, x, y - r * 1.5, x, y + r, [[0, 'rgba(168,216,255,0.95)'], [1, 'rgba(46,116,214,0.95)']]);
   c.beginPath();
@@ -292,17 +288,16 @@ function droplet(c, x, y, r) {
 
 /* ---------- the crops ---------- */
 
-// One crop at one growth stage, local space at the mound's centre. */
+// One crop at one growth stage, local space at the mound's centre.
 function drawPlant(c, crop, stage, cx, soilY, wilted, t) {
   const leafCol = wilted ? mix(crop.leaf, '#8a7a3a', 0.55) : crop.leaf;
-  // Budding fruit is pale green — unripe at a glance. Ripe fruit
-  // is the true saturated colour + halo.
+  // Budding fruit is pale green (unripe at a glance); ripe is saturated + halo.
   const fruit = stage === 3 ? mix(crop.fruit, '#b7cc8a', 0.55) : crop.fruit;
   const ripe = stage >= 4;
   c.save();
   c.translate(cx, soilY);
-  castShadow(c, 0, 3, 20, 4.5, 0.3);
-  // Ripe crops stand taller, so a ripe bed reads from across the frame.
+  castSh(c, 0, 3, 20, 4.5, 0.3);
+  // Ripe crops stand taller: a ripe bed reads across the frame.
   const scale = ripe ? 1.8 : 1.55;
   c.scale(scale, scale);
   if (stage === 0) { // Seed: three plump seeds resting in the soil.
@@ -330,7 +325,7 @@ function drawPlant(c, crop, stage, cx, soilY, wilted, t) {
         leaf(c, sway, -6, ang + droop * Math.sign(ang || 1), len + stage * 2, 6.5, leafCol);
       }
       if (stage >= 3) {
-        fruitBall(c, sway, -3, 13 + stage * 2, fruit, ripe);
+        fruitB(c, sway, -3, 13 + stage * 2, fruit, ripe);
         c.strokeStyle = shade(fruit, 1.3); // a lit ring around the shoulder
         c.beginPath(); c.ellipse(sway, -8, 10 + stage * 1.6, 4.5, 0, PI * 1.1, PI * 1.6); c.stroke();
       }
@@ -346,7 +341,7 @@ function drawPlant(c, crop, stage, cx, soilY, wilted, t) {
         const a = (i / 5) * TAU + 0.8;
         leaf(c, Math.cos(a) * r * 0.2 + sway, -6, a + PI / 2, r * 0.62, r * 0.26, shade(leafCol, 1.12));
       }
-      if (stage >= 3) fruitBall(c, sway, -10, 8 + stage * 2.2, fruit, ripe);
+      if (stage >= 3) fruitB(c, sway, -10, 8 + stage * 2.2, fruit, ripe);
       break;
     }
     case 'vine': { // Climbing stem, tendril, hanging fruit.
@@ -365,7 +360,7 @@ function drawPlant(c, crop, stage, cx, soilY, wilted, t) {
       leaf(c, sway * 0.7, -h * 0.7, 1.05 - droop, 13 + stage, 5.6, leafCol);
       leaf(c, sway, -h + 2, -0.5, 11, 5, shade(leafCol, 1.1));
       if (stage >= 3) for (const [dx, dy] of [[-11, -h * 0.52], [3, -h * 0.66], [13, -h * 0.4]]) {
-        fruitBall(c, dx + sway, dy, 5.6, fruit, ripe);
+        fruitB(c, dx + sway, dy, 5.6, fruit, ripe);
       }
       break;
     }
@@ -414,7 +409,7 @@ function drawPlant(c, crop, stage, cx, soilY, wilted, t) {
       leaf(c, r * 0.35 + sway, -r * 1.0, 0.5, 12, 5, shade(leafCol, 1.2));
       leaf(c, sway, -r * 1.12, 0, 11, 4.6, shade(leafCol, 1.25));
       if (stage >= 3) for (const [dx, dy] of [[-11, -r * 0.6], [3, -r * 0.95], [12, -r * 0.45], [-2, -r * 0.3], [8, -r * 0.78]]) {
-        fruitBall(c, dx + sway, dy, 4.4, fruit, ripe);
+        fruitB(c, dx + sway, dy, 4.4, fruit, ripe);
       }
       break;
     }
@@ -429,7 +424,7 @@ function drawPlant(c, crop, stage, cx, soilY, wilted, t) {
         const petalCol = stage >= 4 ? fruit : (stage >= 3 ? mix(fruit, '#ffffff', 0.45) : '#d9e79b');
         const pr = stage >= 3 ? 7.6 : 5.4;
         glow(c, ripe, 12);
-        petalRing(c, fx, fy, pr, 7, petalCol, 0.55, 1, 0.42, dx); // petals around the heart
+        petals(c, fx, fy, pr, 7, petalCol, 0.55, 1, 0.42, dx); // petals around the heart
         if (ripe) c.restore();
         c.fillStyle = rgrad(c, fx, fy, 4.6, [[0, '#a06a28'], [1, '#6e4510']]);
         dot(c, fx, fy, 4.2);
@@ -497,27 +492,27 @@ function drawPlant(c, crop, stage, cx, soilY, wilted, t) {
 /* ---------- the gardener ---------- */
 
 /** A ring of lit-leaf petals around (x, y). */
-function petalRing(c, x, y, r, n, col, off, len, wid, phase = 0) {
+function petals(c, x, y, r, n, col, off, len, wid, phase = 0) {
   for (let p = 0; p < n; p++) {
     const a = (p / n) * TAU + phase;
     leaf(c, x + Math.cos(a) * r * off, y + Math.sin(a) * r * off, a + PI / 2, r * len, r * wid, col);
   }
 }
 
-// A sunflower: lit-leaf petals, seeded heart. */
+// A sunflower: lit-leaf petals, seeded heart.
 function sunflowerHead(c, x, y, r) {
-  petalRing(c, x, y, r, 10, '#f6c945', 0.55, 0.95, 0.4);
+  petals(c, x, y, r, 10, '#f6c945', 0.55, 0.95, 0.4);
   c.fillStyle = rgrad(c, x, y, r * 0.52, [[0, '#9a6c2a'], [1, '#5f3d10']]);
   dot(c, x, y, r * 0.5);
   c.fillStyle = 'rgba(40,24,4,0.85)';
   for (const [sx, sy] of [[-0.2, -0.12], [0.18, -0.05], [0, 0.2], [-0.05, -0.3]]) dot(c, x + sx * r, y + sy * r, r * 0.07);
 }
 
-// The watering can at the origin, mouth left. */
+// The watering can at the origin, mouth left.
 function drawCan(c, tilt) {
   c.save();
   c.rotate(tilt);
-  castShadow(c, 4, 15, 20, 3.6, 0.22);
+  castSh(c, 4, 15, 20, 3.6, 0.22);
   pen(c, '#2c5d8f', 3.4);
   c.beginPath(); c.arc(16, -2, 10, PI * 0.9, PI * 1.95); c.stroke();
   const g = grad(c, 0, -13, 0, 13, [[0, '#8fc0ee'], [0.45, '#4a8fd0'], [1, '#2c5d8f']]);
@@ -550,11 +545,11 @@ function drawCan(c, tilt) {
   c.restore();
 }
 
-// A ribbon rosette: two petal rings, a gold heart, folded tails. */
+// A ribbon rosette: petal rings, gold heart, folded tails.
 function drawRosette(c, x, y, r) {
-  petalRing(c, x, y, r, 10, '#d93a2b', 0.55, 0.95, 0.42);
-  petalRing(c, x, y, r, 6, '#ef6a5a', 0.3, 0.55, 0.3, 0.4);
-  fruitBall(c, x, y, r * 0.34, '#f2c14e', false);
+  petals(c, x, y, r, 10, '#d93a2b', 0.55, 0.95, 0.42);
+  petals(c, x, y, r, 6, '#ef6a5a', 0.3, 0.55, 0.3, 0.4);
+  fruitB(c, x, y, r * 0.34, '#f2c14e', false);
   c.fillStyle = '#b02a1e';
   for (const s of [-1, 1]) {
     c.beginPath();
@@ -568,7 +563,7 @@ function drawRosette(c, x, y, r) {
   c.fillRect(x - r * 0.52, y + r * 0.78, 2.4, r * 0.8);
 }
 
-/** A jointed arm: sleeved upper arm, skin forearm, round hand. */
+/** A jointed arm: sleeved upper, skin forearm, round hand. */
 function arm(c, sx, sy, ex, ey, hx, hy, shirtCol) {
   c.lineCap = 'round';
   pen(c, shirtCol, 8.6);
@@ -579,16 +574,14 @@ function arm(c, sx, sy, ex, ey, hx, hy, shirtCol) {
   c.lineCap = 'butt';
 }
 
-// The gardener: jointed limbs, hat + sunflower pin, featured face,
-// flowing scarf, the big can. Local space ~104 tall; caller scales ~2x.
-// Poses: 'idle', 'pour', 'bend', 'wave'. `tilt` = the can's live pour
-// angle; `moving` sets his legs stepping. */
+// The gardener: jointed limbs, hat + sunflower pin, face, scarf, big
+// can. Local ~104 tall; caller scales ~2x. Poses: idle/pour/bend/wave.
 function drawGardener(c, x, y, pose, t, tilt = -0.55, moving = false) {
   const pouring = pose === 'pour';
   const bob = (pouring || pose === 'bend') ? 0
     : Math.sin(t / 320) * 1.4 + (moving ? Math.abs(Math.sin(t / 85)) * 2.2 : 0);
   const top = y - 104 + bob;
-  castShadow(c, x, y + 2, 34, 6, 0.32);
+  castSh(c, x, y + 2, 34, 6, 0.32);
   for (const s of [-1, 1]) { // legs
     const lx = x + s * 8;
     const step = moving ? Math.sin(t / 85 + (s > 0 ? PI : 0)) * 2.6 : 0;
@@ -648,7 +641,7 @@ function drawGardener(c, x, y, pose, t, tilt = -0.55, moving = false) {
     arm(c, x + 15, top + 34, x + 25, top + 46, x + 33, top + 48, '#c65a2e');
   }
   if (pose === 'bend') { // the picked crop in his hand
-    fruitBall(c, x + 34, top + 71, 6.8, '#f6c945', true);
+    fruitB(c, x + 34, top + 71, 6.8, '#f6c945', true);
     leaf(c, x + 31, top + 65, -0.7, 8, 3.6, '#3f9e4d');
     leaf(c, x + 36, top + 65, 0.6, 7, 3.2, '#57b25e');
   }
@@ -719,8 +712,8 @@ function drawGardener(c, x, y, pose, t, tilt = -0.55, moving = false) {
 
 /* ---------- the scene ---------- */
 
-/** A cloud: overlapping lit circles over a shaded belly. */
-function cloudCluster(c, x, y, s, dark = false) {
+/** A cloud: lit circles over a shaded belly. */
+function clouds(c, x, y, s, dark = false) {
   ellipse(c, x, y + 5 * s, 40 * s, 12 * s, dark ? '#5d6a80' : '#d9e6f2');
   for (const [dx, dy, r] of [[-26, 2, 15], [-8, -6, 20], [14, -8, 22], [32, 0, 16], [4, 3, 19]]) {
     puff(c, x + dx * s, y + dy * s, r * s, [[0, dark ? '#93a5bb' : '#ffffff'], [1, dark ? '#77879c' : '#ffffff']]);
@@ -728,15 +721,14 @@ function cloudCluster(c, x, y, s, dark = false) {
   if (!dark) ellipse(c, x + 6 * s, y + 8 * s, 30 * s, 7 * s, 'rgba(240,190,120,0.35)'); // sunset underlight
 }
 
-/** Deterministic hash to [0, 1): rain, tufts and dew must sit still. */
+/** Deterministic hash to [0, 1): rain, tufts, dew sit still. */
 function hash(n) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 }
 
-/** One depth layer of rain: hashed drops falling continuously,
- *  slanted by the wind. depth 0 = far (short, slow, faint); 1 = near. */
-function rainLayer(c, t, depth) {
+/** One rain depth layer: hashed drops, wind-slanted. 0 far, 1 near. */
+function rainLayer(c, t, depth, x0 = 0) {
   const n = depth ? 30 : 52;
   const len = depth ? 19 : 11;
   const speed = depth ? 0.62 : 0.38; // px per ms
@@ -745,19 +737,19 @@ function rainLayer(c, t, depth) {
   for (let i = 0; i < n; i++) {
     const h = hash(i * 3 + depth * 977);
     const y = ((h * 1491 + t * speed) % (VIEW_H + 40)) - 20;
-    const x = (h * VIEW_W + y * 0.16) % VIEW_W;
+    const x = x0 + ((h * VIEW_W + y * 0.16) % VIEW_W);
     c.moveTo(x, y);
     c.lineTo(x - len * 0.22, y + len);
   }
   c.stroke();
 }
 
-/** Splash rings where the rain lands, each on its own hashed phase. */
+/** Splash rings where rain lands, each on its own hashed phase. */
 function splashRings(c, t) {
   pen(c, 'rgba(230,242,255,0.9)', 1.3);
   for (let i = 0; i < 22; i++) {
     const h = hash(i * 57 + 13);
-    const top = TERRACE_TOP + (i % BED_COUNT) * TERRACE_STEP;
+    const top = TTOP + (i % BED_COUNT) * TSTEP;
     const u = (t / 420 + h * 7) % 1;
     c.globalAlpha = (1 - u) * 0.5;
     c.beginPath();
@@ -767,7 +759,7 @@ function splashRings(c, t) {
   c.globalAlpha = 1;
 }
 
-/** Drips off the cart's awning edge and the sun tank's rim, while it rains. */
+/** Drips off the cart awning and tank rim, while it rains. */
 function awningDrips(c, t, CP, TP) {
   pen(c, 'rgba(200,225,250,0.65)', 1.6);
   c.beginPath();
@@ -781,7 +773,7 @@ function awningDrips(c, t, CP, TP) {
 }
 
 /** A glowing SUNFALL ribbon along a quadratic route. */
-function sunfallRibbon(c, x0, y0, cx, cy, x1, y1, w0, w1) {
+function sfRibbon(c, x0, y0, cx, cy, x1, y1, w0, w1) {
   const pts = [];
   for (let i = 0; i <= 12; i++) {
     const u = i / 12;
@@ -814,19 +806,25 @@ function sunfallRibbon(c, x0, y0, cx, cy, x1, y1, w0, w1) {
   c.restore();
 }
 
-/** The whole garden frame. `now` is milliseconds. */
+/** The whole garden frame (`now` in ms). */
 export function drawGarden(c, state, view, now) {
   const t = now || 0;
   const W = VIEW_W;
   const CP = CART_POS; const WP = WELL_POS; const TP = TANK_POS; // short hands for the three props
+  // The camera pans between the sun terraces and the Moon Terrace,
+  // following the focused bed's zone. All drawing is world space.
+  const camT = zoneOf(state.focus.bed) ? ZONE2_X : 0;
+  view.camX += (camT - view.camX) * 0.16;
+  const camX = Math.round(view.camX);
+  c.clearRect(0, 0, W, VIEW_H); // the panning camera must not smear
+  c.save();
+  c.translate(-camX, 0);
   const weatherKey = state.calendar[state.day - 1];
   const stormy = weatherKey === 'STORM';
   const raining = weatherKey === 'RAIN' || stormy;
-  /* ----- the light model: one computation drives the whole frame -----
-   * phase is the day's hour (0 dawn → 1 dusk), advanced by the player's
-   * actions; SUNFALL pins it to dusk. dim is the light the weather lets
-   * through. Together they place the sun, throw every shadow, grade
-   * the sky and set the light's temperature — all three agree. */
+  /* The light model: phase = the day's hour (dawn → dusk, advanced
+   * by actions; SUNFALL pins dusk); dim = light the weather lets
+   * through. They place the sun, shadows, sky and temperature. */
   const phase = view.sunfall ? 0.97 : (view.dayPhase ?? 0.3);
   const sunH = Math.sin(phase * PI); // the sun's height: 0 at dawn/dusk, 1 at noon
   const sunX = 92 + phase * (W - 184);
@@ -841,9 +839,9 @@ export function drawGarden(c, state, view, now) {
     ? (stormy ? [[0, '#39424f'], [0.6, '#57637a'], [1, '#7d8896']] : [[0, '#5d7185'], [0.6, '#8b9cae'], [1, '#b4bfc2']])
     : [[0, mix('#5ea9e8', '#7ec3f2', sunH)], [0.55, mix('#a8d4f2', '#bfe0f7', sunH)], [0.85, mix('#f6c87e', '#f6d9a0', sunH)], [1, mix('#ffdf9e', '#ffe9bb', sunH)]];
   c.fillStyle = grad(c, 0, 0, 0, SKY_H + 40, skyStops);
-  c.fillRect(0, 0, W, SKY_H + 30);
-  // The sun rides its arc — unless the weather has taken it: under
-  // rain or storm, no disc, no rays, only cloud where it would be.
+  c.fillRect(camX, 0, W, SKY_H + 30);
+  // The sun rides its arc — unless weather took it: rain/storm show
+  // no disc, no rays, only cloud where it would be.
   if (!raining) {
     c.fillStyle = rgrad(c, sunX, sunY, 92, [[0, `rgba(255,220,110,${0.85 * dim})`], [1, 'rgba(255,220,110,0)']]);
     c.fillRect(sunX - 95, 0, 190, 140);
@@ -852,23 +850,34 @@ export function drawGarden(c, state, view, now) {
     c.fillStyle = rgrad(c, sunX, sunY, 27, [[0, '#fff3b0'], [0.7, '#ffd83d'], [1, '#f5b81e']]);
     dot(c, sunX, sunY, 25);
   }
-  // Clouds: fair clusters drift on bright days; rain stacks a grey
-  // bank; a storm stacks it darker and lower.
+  // The moon rides the same arc over the Moon Terrace.
+  if (!raining) {
+    const mx = ZONE2_X + sunX;
+    c.fillStyle = rgrad(c, mx, sunY, 70, [[0, 'rgba(210,225,255,0.5)'], [1, 'rgba(210,225,255,0)']]);
+    c.fillRect(mx - 72, 0, 144, 130);
+    c.fillStyle = rgrad(c, mx, sunY, 21, [[0, '#f4f7ff'], [1, '#c3d2ea']]);
+    dot(c, mx, sunY, 20);
+    c.fillStyle = 'rgba(140,160,195,0.5)';
+    dot(c, mx - 6, sunY - 4, 3.4);
+    dot(c, mx + 5, sunY + 6, 2.6);
+    for (let i = 0; i < 14; i++) sparkle(c, ZONE2_X + 40 + hash(i * 47) * (W - 80), 14 + hash(i * 91) * 90, 1.8, 'rgba(230,238,255,0.8)');
+  }
+  // Clouds: fair clusters drift; rain stacks a grey bank; storm darker, lower.
   if (stormy) {
-    for (const [cx, cy, s] of [[120, 16, 1.5], [330, 6, 1.8], [580, 14, 1.6], [830, 4, 1.9], [1060, 16, 1.5]]) cloudCluster(c, cx, cy, s, true);
+    for (const zo of [0, ZONE2_X]) for (const [cx, cy, s] of [[120, 16, 1.5], [330, 6, 1.8], [580, 14, 1.6], [830, 4, 1.9], [1060, 16, 1.5]]) clouds(c, zo + cx, cy, s, true);
   } else if (raining) {
-    for (const [cx, cy, s] of [[140, 20, 1.4], [420, 10, 1.7], [720, 18, 1.5], [1010, 8, 1.6]]) {
+    for (const zo of [0, ZONE2_X]) for (const [cx, cy, s] of [[140, 20, 1.4], [420, 10, 1.7], [720, 18, 1.5], [1010, 8, 1.6]]) {
       c.save();
       c.globalAlpha = 0.92;
-      cloudCluster(c, cx, cy, s, true);
+      clouds(c, zo + cx, cy, s, true);
       c.restore();
     }
   } else {
-    for (const [cx, cy, s] of [[330, 34, 1], [760, 26, 1.3], [1020, 44, 0.8]]) cloudCluster(c, cx + Math.sin(t / 9000 + cx) * 6, cy, s, false);
+    for (const zo of [0, ZONE2_X]) for (const [cx, cy, s] of [[330, 34, 1], [760, 26, 1.3], [1020, 44, 0.8]]) clouds(c, zo + cx + Math.sin(t / 9000 + cx) * 6, cy, s, false);
   }
   if (raining) { // two depths of streaks, splash rings where they land, drips off the props
-    rainLayer(c, t, 0);
-    rainLayer(c, t, 1);
+    rainLayer(c, t, 0, camX);
+    rainLayer(c, t, 1, camX);
     splashRings(c, t);
     awningDrips(c, t, CP, TP);
   }
@@ -897,15 +906,30 @@ export function drawGarden(c, state, view, now) {
     c.closePath();
     c.fill();
   };
-  ridge([[0, '#b9d69c'], [1, '#9cc184']], [[240, 66, 520, 92], [820, 116, W, 78]], 118);
-  ridge([[0, '#8fbc72'], [1, '#6f9f52']], [[360, 88, 700, 108], [950, 122, W, 100]], 120);
-  // Terraces: cast shadow, gradient grass, and one edged soil cell per plot.
+  const hills = () => {
+    ridge([[0, '#b9d69c'], [1, '#9cc184']], [[240, 66, 520, 92], [820, 116, W, 78]], 118);
+    ridge([[0, '#8fbc72'], [1, '#6f9f52']], [[360, 88, 700, 108], [950, 122, W, 100]], 120);
+  };
+  hills();
+  c.save();
+  c.translate(ZONE2_X, 0);
+  hills();
+  c.restore();
+  // Moonlight veil over the far zone: same sky, cooler light.
+  c.fillStyle = 'rgba(38,44,102,0.18)';
+  c.fillRect(ZONE2_X, 0, W, VIEW_H);
+  // Terraces: shadow, gradient grass, one edged soil cell per plot.
   for (let b = 0; b < BED_COUNT; b++) {
-    const top = TERRACE_TOP + b * TERRACE_STEP;
+    const top = TTOP + bedRow(b) * TSTEP;
     const bed = state.beds[b];
+    const moon = zoneOf(b) === 1;
+    c.save();
+    c.translate(bedX(b), 0);
     roundRect(c, 12, top + 12, W - 20, 112, 14, 'rgba(30,50,20,0.28)');
-    roundRect(c, 8, top, W - 16, 118, 14, grad(c, 0, top, 0, top + 118, [[0, b % 2 ? '#8ac465' : '#95cd6c'], [0.75, b % 2 ? '#74b354' : '#7db85a'], [1, b % 2 ? '#5d9440' : '#679e46']]));
-    // Grass life: colour patches, tuft clusters, morning dew.
+    roundRect(c, 8, top, W - 16, 118, 14, grad(c, 0, top, 0, top + 118, moon
+      ? [[0, '#6f9a8c'], [0.75, '#587f74'], [1, '#44665e']]
+      : [[0, b % 2 ? '#8ac465' : '#95cd6c'], [0.75, b % 2 ? '#74b354' : '#7db85a'], [1, b % 2 ? '#5d9440' : '#679e46']]));
+    // Grass life: colour patches, tufts, morning dew.
     for (const gx of [180 + b * 90, 620 - b * 60, 980]) ellipse(c, gx, top + 14, 130, 10, 'rgba(255,255,210,0.10)');
     pen(c, 'rgba(38,84,30,0.5)', 1.6);
     c.beginPath();
@@ -923,9 +947,10 @@ export function drawGarden(c, state, view, now) {
     }
     for (let p = 0; p < PLOTS_PER_BED; p++) {
       const ctr = plotCenter(b, p);
+      ctr.x -= bedX(b); // the terrace block draws in local space
       const cell = bed.plots[p];
-      // The plot's cell: tilled soil on a continuous moisture gradient
-      // (pale bone-dry to soaked dark), darkened on the cell a pour hit.
+      // The plot's cell: tilled soil on a moisture gradient (bone-dry
+      // pale to soaked dark), darkened on the cell a pour hit.
       const mark = view.pourMark;
       const wetF = mark && mark.bed === b && mark.plot === p
         ? Math.max(0, Math.min(1, (mark.stamp + 1700 - t) / 1700)) : 0;
@@ -1021,7 +1046,7 @@ export function drawGarden(c, state, view, now) {
     if (state.scarecrowBed === b) { // the scarecrow
       const sx = 66;
       const sy = top + 76;
-      castShadow(c, sx, sy + 2, 15, 3.4, 0.3);
+      castSh(c, sx, sy + 2, 15, 3.4, 0.3);
       c.fillStyle = woodV(c, sx - 3);
       c.fillRect(sx - 2.6, sy - 52, 5.2, 52);
       c.fillRect(sx - 19, sy - 42, 38, 5);
@@ -1046,10 +1071,31 @@ export function drawGarden(c, state, view, now) {
       c.fillStyle = '#8a4a22';
       c.fillRect(sx - 8.2, sy - 67.4, 16.4, 2.4);
     }
+    c.restore();
   }
 
+  // The gate between the gardens.
+  const gateX = 1196;
+  castSh(c, gateX + 30, 644, 40, 6, 0.25);
+  for (const s of [0, 1]) {
+    c.fillStyle = woodV(c, gateX + s * 52);
+    c.fillRect(gateX + s * 52, 560, 9, 84);
+  }
+  c.fillStyle = woodV(c, gateX);
+  c.fillRect(gateX - 6, 552, 76, 9);
+  dot(c, gateX + 30, 546, 5, '#ffe9a8'); // the gate lamp
+  roundRect(c, gateX - 14, 566, 92, 30, 5, '#fdf3d8');
+  pen(c, '#8a4a12', 2);
+  c.beginPath(); c.roundRect(gateX - 14, 566, 92, 30, 5); c.stroke();
+  c.fillStyle = '#4a3410';
+  c.font = `900 10.5px ${DISP}`;
+  c.fillText('MOON', gateX + 2, 579);
+  c.fillText('TERRACE →', gateX + 2, 592);
+  // Fireflies drift in the Moon Terrace's lower dark at dusk.
+  if (phase > 0.55) for (let i = 0; i < 10; i++) sparkle(c, ZONE2_X + 60 + hash(i * 131) * (W - 120), 420 + hash(i * 57) * 190 + Math.sin(t / 900 + i) * 5, 2.2, 'rgba(190,240,170,0.75)');
+
   // The well: stone ring, posts, slab roof, bucket.
-  castShadow(c, WP.x, WP.y + 4, 34, 6, 0.3);
+  castSh(c, WP.x, WP.y + 4, 34, 6, 0.3);
   for (const s of [-1, 1]) {
     c.fillStyle = woodV(c, WP.x + s * 22 - 3);
     c.fillRect(WP.x + s * 22 - 3, WP.y - 42, 6.4, 38);
@@ -1080,8 +1126,8 @@ export function drawGarden(c, state, view, now) {
   ellipse(c, WP.x, WP.y - 5, 18, 6.4, rgrad(c, WP.x, WP.y - 5, 19, [[0, '#7cc0f2'], [1, '#2f74c4']]));
   sparkle(c, WP.x - 6, WP.y - 7, 3.6, 'rgba(255,255,255,0.95)');
 
-  // The market cart: scalloped awning, wheels, crate, jars.
-  castShadow(c, CP.x, CP.y + 12, 58, 7, 0.3);
+  // The market cart: awning, wheels, crate, jars.
+  castSh(c, CP.x, CP.y + 12, 58, 7, 0.3);
   c.save();
   c.beginPath(); c.roundRect(CP.x - 54, CP.y - 68, 108, 15, 6); c.clip();
   for (let i = 0; i < 8; i++) {
@@ -1120,9 +1166,9 @@ export function drawGarden(c, state, view, now) {
   c.fillRect(CP.x - 21, CP.y - 45, 42, 19);
   c.fillStyle = '#a9713a';
   for (const ly of [-43, -37, -31]) c.fillRect(CP.x - 21, CP.y + ly, 42, 3.6);
-  fruitBall(c, CP.x - 11, CP.y - 47, 7, '#e5484d', false);
-  fruitBall(c, CP.x + 2, CP.y - 49, 7.6, '#f6c945', false);
-  fruitBall(c, CP.x + 14, CP.y - 46, 6.6, '#8e44ad', false);
+  fruitB(c, CP.x - 11, CP.y - 47, 7, '#e5484d', false);
+  fruitB(c, CP.x + 2, CP.y - 49, 7.6, '#f6c945', false);
+  fruitB(c, CP.x + 14, CP.y - 46, 6.6, '#8e44ad', false);
   c.fillStyle = '#7c4f24'; // the side shelf and its two drawn pantry jars
   c.fillRect(CP.x - 76, CP.y - 30, 34, 4);
   for (const [jx, contents] of [[CP.x - 68, '#d94f30'], [CP.x - 54, '#f2b134']]) {
@@ -1135,8 +1181,8 @@ export function drawGarden(c, state, view, now) {
     c.fillRect(jx - 4.4, CP.y - 44, 2.2, 11);
   }
 
-  // The sun tank on stilts: barrel, live water window, emblem.
-  castShadow(c, TP.x, TP.y + 12, 36, 5, 0.3);
+  // The sun tank: barrel, live water window, emblem.
+  castSh(c, TP.x, TP.y + 12, 36, 5, 0.3);
   for (const s of [-1, 1]) {
     c.fillStyle = woodV(c, TP.x + s * 20 - 3);
     c.fillRect(TP.x + s * 20 - 3.4, TP.y - 6, 6.8, 17);
@@ -1183,16 +1229,16 @@ export function drawGarden(c, state, view, now) {
   c.fillText(`TANK ${Math.round(state.tank)}/${state.tankCap}`, TP.x - 27, TP.y + 26);
   c.restore();
 
-  // The grade: warm gold at the ends, clear at noon, grey in rain.
+  // The grade: gold at the ends, clear at noon, grey in rain.
   const warm = raining ? 0 : (1 - sunH) * 0.7 + 0.3;
   c.fillStyle = grad(c, 0, 0, 0, VIEW_H, [[0, `rgba(255,170,66,${0.11 * warm * dim})`], [0.6, `rgba(255,150,50,${0.05 * warm * dim})`], [1, raining ? 'rgba(50,70,110,0.13)' : 'rgba(120,60,120,0.05)']]);
-  c.fillRect(0, 0, W, VIEW_H);
+  c.fillRect(camX, 0, W, VIEW_H);
 
-  // SUNFALL: graded dusk falls; released water runs as glowing
-  // ribbons down the terrace steps, bed by bed.
+  // SUNFALL: dusk falls; released water runs as glowing ribbons
+  // down the terrace steps, bed by bed.
   if (view.sunfall) {
     c.fillStyle = grad(c, 0, 0, 0, VIEW_H, [[0, 'rgba(14,16,56,0.46)'], [0.55, 'rgba(36,24,84,0.34)'], [1, 'rgba(88,40,84,0.26)']]);
-    c.fillRect(0, 0, W, VIEW_H);
+    c.fillRect(camX, 0, W, VIEW_H);
     const flows = view.sunfallFlows || [];
     c.font = `900 17px ${DISP}`;
     c.lineWidth = 5;
@@ -1201,9 +1247,9 @@ export function drawGarden(c, state, view, now) {
     for (let b = 0; b < BED_COUNT; b++) {
       const flow = flows[b] ? flows[b].flow : 0;
       if (flow <= 0) continue;
-      const top = TERRACE_TOP + b * TERRACE_STEP;
-      sunfallRibbon(c, TP.x - 10, TP.y - 20, 1120, top + 40, 1080, top + 62, 7, 3);
-      sunfallRibbon(c, 70, top + 92, 50, top + 112, 70, top + 128, 6, 2.6);
+      const top = TTOP + b * TSTEP;
+      sfRibbon(c, TP.x - 10, TP.y - 20, 1120, top + 40, 1080, top + 62, 7, 3);
+      sfRibbon(c, 70, top + 92, 50, top + 112, 70, top + 128, 6, 2.6);
       c.strokeText(`+${flow} SUNFALL`, 84, top + 118);
       c.fillText(`+${flow} SUNFALL`, 84, top + 118);
     }
@@ -1215,10 +1261,10 @@ export function drawGarden(c, state, view, now) {
   view.gardener.y += (spot.y - view.gardener.y) * 0.2;
   if (view.gardener.x === 0) { view.gardener.x = spot.x; view.gardener.y = spot.y; }
   const pouring = view.wateringBed === state.focus.bed && t < view.wateringUntil;
-  // The harvest bend outranks the pour: a pick must never play as a watering.
+  // The bend outranks the pour: a pick never plays as a watering.
   const pose = t < (view.bendUntil || 0) ? 'bend' : pouring ? 'pour' : (view.pose || 'idle');
-  // The can's tilt eases in over the pour's first stretch; the
-  // stream was solved from the full tilt it settles at.
+  // The can's tilt eases in early in the pour; the stream was
+  // solved from the full tilt it settles at.
   const pourAge = Number.isFinite(view.wateringUntil)
     ? Math.min(1, Math.max(0, (t - (view.wateringUntil - 900)) / 260)) : 1;
   const tilt = -0.08 - 0.47 * pourAge;
@@ -1229,12 +1275,15 @@ export function drawGarden(c, state, view, now) {
   drawGardener(c, 0, 0, pose, t, tilt, moving);
   c.restore();
 
-  // Particles: pour droplets, and produce flying to the cart.
+  // Particles: pour droplets, produce flying to the cart.
   for (const p of view.particles) {
-    if (p.kind === 'fruit') fruitBall(c, p.x, p.y, 4.6, p.color, true);
+    if (p.kind === 'fruit') fruitB(c, p.x, p.y, 4.6, p.color, true);
     else droplet(c, p.x, p.y, 3.1);
   }
 
+  // The rival panel is screen furniture: counter-translate it home.
+  c.save();
+  c.translate(camX, 0);
   if (view.rival) { // the nemesis pinned on the cover's lower edge: portrait + standing
     const rv = view.rival;
     const ry = VIEW_H - 66;
@@ -1256,9 +1305,10 @@ export function drawGarden(c, state, view, now) {
     c.fillStyle = '#7a4a12';
     c.fillText(`DAY ${rv.day} FAIR · ${rv.rank} OF 7 · ${rv.points} PTS`, W - 236, ry + 46);
   }
+  c.restore();
 
-  // Floaters: printed type — heavy weight, thick ink outline, hard
-  // shadow — house colours (gold reward, teal info, red danger).
+  // Floaters: heavy type, thick ink outline, hard shadow — house
+  // colours (gold reward, teal info, red danger).
   c.textAlign = 'center';
   for (const f of view.floaters) {
     const rise = f.age * 34;
@@ -1278,4 +1328,5 @@ export function drawGarden(c, state, view, now) {
     c.restore();
   }
   c.textAlign = 'left';
+  c.restore();
 }

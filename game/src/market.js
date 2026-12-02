@@ -1,4 +1,5 @@
-// market.js — the market cart: seed packets and tool upgrades for sale, and the selling of the harvest crate. Prices bend on market days and with the Stall.
+// market.js — the market cart: seed packets, tool upgrades, and
+// selling the crate. Prices bend on market days and with the Stall.
 
 import { CROPS } from './crops.js';
 import { FAIR_DOUBLE_FAMILY, MARKET_BONUS, SEASON_DAYS, isMarketDay } from './season.js';
@@ -42,7 +43,8 @@ export function crateValue(state) {
   return total;
 }
 
-/** Fair points for a crate sale: one per coin, doubled for the doubled family, +50% for FAIR STAR crops, bruised halved. */
+/** Fair points for a crate sale: one per coin, doubled family
+ *  doubled, FAIR STAR +50%, bruised halved. */
 export function cratePoints(state) {
   const doubled = FAIR_DOUBLE_FAMILY[nextFairDay(state.day)] || 'Roots';
   let points = 0;
@@ -57,7 +59,7 @@ export function cratePoints(state) {
   return points;
 }
 
-/** The sale's arithmetic, for floaters that print their own maths. */
+/** The sale's arithmetic, for floaters printing their maths. */
 export function crateBreakdown(state) {
   let base = 0;
   for (const crop of CROPS) {
@@ -73,7 +75,7 @@ export function crateBreakdown(state) {
   };
 }
 
-/** The fair day the current week's points belong to. */
+/** The fair day this week's points belong to. */
 export function nextFairDay(day) {
   if (day <= 7) return 7;
   if (day <= 14) return 14;
