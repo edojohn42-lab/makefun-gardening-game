@@ -1,24 +1,22 @@
-// market.js — the market cart at the garden's edge: seed packets and tool upgrades for
-// sale, and the selling of everything in the harvest crate. Prices bend on market days
-// and with the Market Stall upgrade; bruised crops always sell for half.
+// market.js — the market cart: seed packets and tool upgrades for sale, and the selling of the harvest crate. Prices bend on market days and with the Stall.
 
 import { CROPS } from './crops.js';
 import { FAIR_DOUBLE_FAMILY, MARKET_BONUS, SEASON_DAYS, isMarketDay } from './season.js';
 import { CAN_TIERS, TANK_UPGRADED_CAP, checkFeats } from './garden.js';
 
-/** The eleven tool upgrades, in shop order. `bed` items are bought once per bed. */
+/** The eleven tool upgrades, in shop order. */
 export const UPGRADES = [
   { id: 'copper-can', name: 'Copper Can', price: 40, blurb: '6 water charges a day (from 4).' },
-  { id: 'sunspout-can', name: 'Sunspout Can', price: 90, blurb: '10 water charges a day. Needs the Copper Can.' },
-  { id: 'scarecrow', name: 'Scarecrow', price: 35, blurb: 'Guards its bed and both neighbours from crows. Move it with G.' },
-  { id: 'sprinkler', name: 'Sprinkler', price: 30, blurb: 'One bed: +12 water every dawn, and beetles keep off. Buy per bed.', perBed: true },
+  { id: 'sunspout-can', name: 'Sunspout Can', price: 90, blurb: '10 charges a day. Needs the Copper Can.' },
+  { id: 'scarecrow', name: 'Scarecrow', price: 35, blurb: 'Guards its bed and both neighbours. Move with G.' },
+  { id: 'sprinkler', name: 'Sprinkler', price: 30, blurb: 'One bed: +12 water every dawn, beetles keep off. Per bed.', perBed: true },
   { id: 'trowel', name: 'Fine Trowel', price: 45, blurb: 'New plantings start half a stage ahead.' },
   { id: 'stall', name: 'Market Stall', price: 55, blurb: 'Everything sells for +15%, every day.' },
   { id: 'sun-tank', name: 'Sun Tank', price: 70, blurb: `The rain tank holds ${TANK_UPGRADED_CAP} water instead of 60 — a bigger SUNFALL at dusk.` },
-  { id: 'sluice', name: 'Brass Sluice', price: 45, blurb: 'On SUNFALL nights the beds dry at half rate — released water stays in the soil.' },
+  { id: 'sluice', name: 'Brass Sluice', price: 45, blurb: 'On SUNFALL nights the beds dry at half rate.' },
 ];
 
-/** Total upgrade lines the manifest counts (sprinkler counts once per bed). */
+/** Total upgrade lines the manifest counts. */
 export const UPGRADE_LINES = 11;
 
 /** Sell-price multiplier in force today. */
@@ -29,12 +27,12 @@ export function priceFactor(state) {
   return factor;
 }
 
-/** What one crop sells for right now (before the bruised halving). */
+/** What one crop sells for right now. */
 export function sellPrice(state, crop) {
   return Math.max(1, Math.round(crop.sell * priceFactor(state)));
 }
 
-/** Coins the whole harvest crate would fetch if sold this moment. */
+/** Coins the whole crate would fetch now. */
 export function crateValue(state) {
   let total = 0;
   for (const crop of CROPS) {
@@ -44,12 +42,7 @@ export function crateValue(state) {
   return total;
 }
 
-/**
- * Fair points for a crate sale: one point per coin, doubled for crops of the
- * fair week's doubled family, and half as much again for FAIR STAR crops.
- * Bruised crops count at their halved price. Computed from the crate's real
- * contents before it is cleared.
- */
+/** Fair points for a crate sale: one per coin, doubled for the doubled family, +50% for FAIR STAR crops, bruised halved. */
 export function cratePoints(state) {
   const doubled = FAIR_DOUBLE_FAMILY[nextFairDay(state.day)] || 'Roots';
   let points = 0;
@@ -64,10 +57,7 @@ export function cratePoints(state) {
   return points;
 }
 
-/**
- * The sale's arithmetic, for floaters that print their own maths: the crate
- * at plain prices, the multiplier in force, and the fair points it earns.
- */
+/** The sale's arithmetic, for floaters that print their own maths. */
 export function crateBreakdown(state) {
   let base = 0;
   for (const crop of CROPS) {
@@ -83,7 +73,7 @@ export function crateBreakdown(state) {
   };
 }
 
-/** The fair day the current week's points belong to (7, 14, 21, 35, 42, 49, or the Sunfest 56). */
+/** The fair day the current week's points belong to. */
 export function nextFairDay(day) {
   if (day <= 7) return 7;
   if (day <= 14) return 14;
@@ -120,7 +110,7 @@ export function buySeed(state, crop) {
   return `Bought ${crop.name} seed for ${crop.seed} coins.`;
 }
 
-/** Whether an upgrade line can still be bought (bed = target bed for per-bed items). */
+/** Whether an upgrade line can still be bought. */
 export function upgradeOwned(state, upgrade, bed = 0) {
   switch (upgrade.id) {
     case 'copper-can': return state.canTier >= 1;
@@ -135,7 +125,7 @@ export function upgradeOwned(state, upgrade, bed = 0) {
   }
 }
 
-/** Buy an upgrade. For the sprinkler, `bed` is the bed it is fitted to. */
+/** Buy an upgrade. For the sprinkler, `bed` is its bed. */
 export function buyUpgrade(state, upgrade, bed = 0) {
   if (upgradeOwned(state, upgrade, bed)) return 'Already yours.';
   if (upgrade.id === 'sunspout-can' && state.canTier < 1) return 'Buy the Copper Can first.';
@@ -174,7 +164,7 @@ export function buyUpgrade(state, upgrade, bed = 0) {
   return `Bought ${upgrade.name} for ${upgrade.price} coins.`;
 }
 
-/** Planting advice for the shop card: when this crop would ripen if planted today. */
+/** Planting advice for the shop card. */
 export function plantAdvice(state, crop) {
   const ripeDay = state.day + crop.days;
   if (ripeDay > SEASON_DAYS) return { text: `TOO LATE — ripens Day ${ripeDay}, after the Sunfest`, late: true };

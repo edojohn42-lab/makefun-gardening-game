@@ -1,10 +1,8 @@
-// audio.js — tiny WebAudio garden sounds, synthesised in code (no audio assets, so the
-// game stays fully offline). One function per action the player takes; all calls are
-// safe before the first user gesture because the context is created lazily on `unlock`.
+// audio.js — tiny WebAudio garden sounds, synthesised in code (no assets; fully offline). One function per action; safe before the first gesture — the context is created lazily on unlock.
 
 let context = null;
 
-/** Create/resume the context from a user gesture. Safe to call on every input. */
+/** Create/resume the context from a user gesture. */
 export function unlockAudio() {
   if (!context) {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -30,7 +28,7 @@ function tone(freq, seconds, type = 'sine', gain = 0.08, when = 0) {
 /** Soft thud-pop as a seed goes in. */
 export const sfxPlant = () => { tone(220, 0.09, 'triangle', 0.1); tone(330, 0.07, 'sine', 0.06, 0.04); };
 /** Sprinkle ticks while the can pours. */
-export const sfxWater = () => { for (let i = 0; i < 5; i += 1) tone(900 + Math.random() * 500, 0.05, 'sine', 0.03, i * 0.05); };
+export const sfxWater = () => { for (let i = 0; i < 5; i++) tone(900 + Math.random() * 500, 0.05, 'sine', 0.03, i * 0.05); };
 /** Bright pluck when a ripe crop comes up. */
 export const sfxHarvest = () => { tone(660, 0.08, 'triangle', 0.09); tone(990, 0.1, 'triangle', 0.08, 0.06); };
 /** Coin arpeggio at the cart. */

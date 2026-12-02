@@ -1,21 +1,11 @@
-// fairs.js — the Garden Fair circuit: the weekly points tally, the 7-grower
-// leaderboard with each grower's terrace strip, the rosette grade, the two
-// show classes, the nemesis who reads the player's week, and one line of
-// banter drawn from the real standings. Everything here reads real state
-// (weekly points, jars, best sale, family harvests) — the fair sheet can
-// only ever print what the player actually did, and every rival score is a
-// deterministic draw from the season seed.
+// fairs.js — the Garden Fair circuit: weekly points tally, 7-grower leaderboard, rosette grade, two show classes, the nemesis who reads the player's week, banter from the standings.
 
 import {
   FAIR_DAYS, FAIR_DOUBLE_FAMILY, FAIR_NAMES, FAIR_TARGETS, NEMESIS_BONUS, RIVALS, rng, rivalScore,
 } from './season.js';
 import { CROP_BY_ID } from './crops.js';
 
-/**
- * The six pantry preserves. Every crop names its jar in crops.js; a jar is
- * worth its `points` in fair points in the week it is put up, and
- * JAR_SUNFEST_COINS at the Sunfest whatever its kind.
- */
+/** The six pantry preserves: worth `points` in their week, JAR_SUNFEST_COINS at the Sunfest. */
 export const JAR_TYPES = {
   pickle: { name: 'Pickled Roots', points: 8 },
   salt: { name: 'Herb Salt', points: 7 },
@@ -24,11 +14,11 @@ export const JAR_TYPES = {
   honey: { name: 'Honey Glaze', points: 12 },
   marmalade: { name: 'Moon Marmalade', points: 12 },
 };
-/** Coins a jar left in the pantry pays at the Sunfest. */
+/** Coins a pantry jar pays at the Sunfest. */
 export const JAR_SUNFEST_COINS = 6;
-/** A single crate sale this big wins the Heaviest Truss class. */
+/** A single sale this big wins Heaviest Truss. */
 export const TRUSS_BAR = 40;
-/** Fruit-family harvests in a week this many win the Best Berries class. */
+/** Fruit harvests in a week this many win Best Berries. */
 export const BERRIES_BAR = 5;
 
 /** Rosette grade for a rank among the seven growers. */
@@ -39,18 +29,13 @@ export function gradeForRank(rank) {
   return 'D';
 }
 
-/**
- * A rival's terrace strip for a fair week: six plots whose stages are a
- * deterministic draw from the season seed, coloured by real crops from the
- * catalogue. The strip is the rival's week at a glance — it is drawn from
- * the same seed as their score, so a strong score never wears an empty strip.
- */
+/** A rival's terrace strip: six plots staged by a deterministic draw from the season seed, coloured by real crops — the same seed as their score. */
 export function rivalStrip(seed, fairDay, rivalIndex, points, target) {
   const rand = rng(seed * 7919 + fairDay * 131 + rivalIndex * 17);
   const fill = Math.max(0.25, Math.min(1, points / Math.max(1, target)));
   const ids = Object.keys(CROP_BY_ID);
   const cells = [];
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 6; i++) {
     if (rand() > fill + 0.25) { cells.push(null); continue; }
     const crop = CROP_BY_ID[ids[Math.floor(rand() * ids.length)]];
     const stage = Math.min(4, Math.floor(rand() * 3 + fill * 2.4));
@@ -59,7 +44,7 @@ export function rivalStrip(seed, fairDay, rivalIndex, points, target) {
   return cells;
 }
 
-/** One banter line per fair, chosen from the real standings — never scripted ahead. */
+/** One banter line per fair, from the real standings. */
 const BANTER = {
   win: [
     (n) => `${n.toUpperCase()}: "Fine. FINE. The rosette looks better on your gate anyway."`,
@@ -90,18 +75,12 @@ function banterFor(result, prevRows) {
   return pick(topRival.name);
 }
 
-/**
- * Settle the fair that ends on `fairDay` (one of FAIR_DAYS, or the Sunfest 56).
- * Reads state.weekPoints / weekJars / weekBestSale / weekFruitHarvest and the
- * week's per-family harvest counts, which the market and garden modules keep
- * during the week, then resets the weekly counters for the next fair. Returns
- * the fair result document the sheet prints.
- */
+/** Settle the fair ending on `fairDay`: read the week's counters, reset them, return the result document. */
 export function settleFair(state, fairDay) {
   const ours = state.weekPoints;
   const doubled = FAIR_DOUBLE_FAMILY[fairDay];
-  // The nemesis reads the week: the family the player harvested most. If it
-  // is the family this fair pays double for, she has come for it on purpose.
+  // The nemesis reads the week: if the most-harvested family is
+  // the doubled family, she has come for it on purpose.
   const topFamily = Object.entries(state.weekFamilyHarvest)
     .sort((a, z) => z[1] - a[1])[0];
   const nemesisStruck = !!topFamily && topFamily[1] > 0 && topFamily[0] === doubled;
@@ -159,7 +138,7 @@ export function settleFair(state, fairDay) {
   return result;
 }
 
-/** The next fair's teaser: its name, target, and which family pays double. */
+/** The next fair's teaser. */
 export function nextFairTeaser(state) {
   const next = [...FAIR_DAYS, 56].find((d) => d > state.day);
   if (!next) return 'THE SUNFEST IS DONE — the terraces rest until next spring.';

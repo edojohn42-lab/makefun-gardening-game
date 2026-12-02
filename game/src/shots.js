@@ -1,11 +1,8 @@
 // shots.js — the screenshot DIRECTOR behind ?shot=cover|fair|night|market.
-//
-// One canonical staged run sits behind all four scenes: the year is played with
-// the game's own functions by a deterministic gardener policy, and each scene
-// loads a snapshot of THAT run. The cover lands two more REAL actions through
-// the real code paths, so its floaters are genuine; strained numbers are pinned
-// through state fields, never painted onto the frame.
-// Floater budget: at most 3 per staged frame, in fixed priority slots.
+// One canonical staged run sits behind all four scenes, played with
+// the game's own functions by a deterministic policy; each scene loads
+// a snapshot of THAT run. The cover lands two more REAL actions; strain
+// is pinned through state, never painted.
 
 import { CROPS, CROP_BY_ID } from './crops.js';
 import {
@@ -15,10 +12,10 @@ import { SEASON_DAYS, isMarketDay } from './season.js';
 import { UPGRADES, buySeed, buyUpgrade, nextFairDay, sellCrate, upgradeOwned } from './market.js';
 import { addFloater, gardenerSpot, plotCenter, pourParticles } from './render.js';
 
-/** The one seed every staged scene (and the default new game) is dealt from. */
+/** The one seed every staged scene is dealt from. */
 export const CANONICAL_SEED = 32;
 
-// The cover morning: the fullest, most strained of the measured canonical run.
+// The cover morning: the fullest of the canonical run.
 const COVER_DAY = 48;
 
 /** Hand-placed first rows: fast crops, long crops, one Sunmelon Royal. */
@@ -42,7 +39,7 @@ const DAY_PLANTINGS = [
   { day: 44, crop: 'emberpepper', bed: 0, plot: 6 },
 ];
 
-/** Floater slots: fixed canvas positions per priority, so labels never collide. */
+/** Floater slots: fixed positions per priority. */
 const SLOT_B = { x: 900, y: 266 }; // the gain, over the market cart
 
 /* ---------- the canonical run ---------- */
@@ -52,30 +49,29 @@ const UPGRADE_PLAN = [
   ['sprinkler', 1], ['sluice', 0], ['sprinkler', 3],
 ];
 
-/** One day of the staged season: tend, trade, plant, water — all through real rules. */
+/** One day of the staged season — all through real rules. */
 export function playScriptedDay(state) {
   // Harvest everything ripe.
-  for (let b = 0; b < BED_COUNT; b += 1) {
-    for (let p = 0; p < PLOTS_PER_BED; p += 1) {
+  for (let b = 0; b < BED_COUNT; b++) {
+    for (let p = 0; p < PLOTS_PER_BED; p++) {
       if (plotAt(state, b, p) && stageAt(state, b, p) >= 4) harvest(state, b, p);
     }
   }
-  // Put surplus harvest up as pantry jars in the days before a fair — before
-  // the market sale, or the crate would already be empty.
+  // Put surplus harvest up as jars before a fair, before the market sale.
   const fairIn = nextFairDay(state.day) - state.day;
   if (fairIn <= 3) {
     const crateCount = Object.values(state.harvest).reduce((n, c) => n + c, 0);
     if (crateCount >= 4) {
-      for (let i = 0; i < 2; i += 1) {
+      for (let i = 0; i < 2; i++) {
         const before = state.jars;
         preserveCrate(state);
         if (state.jars === before) break;
       }
     }
   }
-  // Sell on market days only — a modest gardener, not a machine.
+  // Sell on market days only.
   if (isMarketDay(state.day)) sellCrate(state);
-  // Opening days: buy exactly the first rows' seeds before anything else.
+  // Opening days: buy the first rows' seeds first.
   if (state.day <= 4) {
     for (const { crop } of FIRST_PLANTINGS) {
       if ((state.seeds[crop] || 0) < 1 && state.coins >= CROP_BY_ID[crop].seed) buySeed(state, CROP_BY_ID[crop]);
@@ -87,13 +83,13 @@ export function playScriptedDay(state) {
       while ((state.seeds[crop.id] || 0) < want && state.coins >= crop.seed + 4) buySeed(state, crop);
     }
   }
-  // A few chosen upgrades over the season, never draining the purse.
+  // A few chosen upgrades, never draining the purse.
   for (const [id, bed] of UPGRADE_PLAN) {
     const up = UPGRADES.find((u) => u.id === id);
     if (!upgradeOwned(state, up, bed) && state.coins >= up.price + 70) buyUpgrade(state, up, bed);
   }
   if (state.scarecrowBed >= 0) state.scarecrowBed = 1; // it watches the middle beds
-  // Opening days: plant only the hand-placed first rows, nothing more.
+  // Opening days: plant only the hand-placed first rows.
   if (state.day <= 4) {
     for (const { crop, bed, plot } of FIRST_PLANTINGS) {
       if (!plotAt(state, bed, plot) && (state.seeds[crop] || 0) > 0) {
@@ -102,20 +98,18 @@ export function playScriptedDay(state) {
       }
     }
   }
-  // The two Day-5 rows that will stand ripe on the cover morning.
+  // The two Day-5 rows that stand ripe on the cover.
   for (const { day, crop, bed, plot } of DAY_PLANTINGS) {
     if (state.day === day && !plotAt(state, bed, plot)) {
       if ((state.seeds[crop] || 0) < 1 && state.coins >= CROP_BY_ID[crop].seed) buySeed(state, CROP_BY_ID[crop]);
       if ((state.seeds[crop] || 0) > 0) { state.selectedSeed = crop; plant(state, bed, plot); }
     }
   }
-  // From Day 5, plant at working density, rotating the starting bed daily so no
-  // terrace starves: the longest schedule that still ripens by the Sunfest, and one
-  // Sunmelon Royal in the ground by Day 12 for the finale.
+  // From Day 5, plant at working density, rotating the starting bed daily.
   if (state.day > 4) {
     const order = [0, 1, 2, 3].map((i) => (i + state.day) % BED_COUNT);
     let plantedToday = 0;
-    for (let p = 0; p < PLOTS_PER_BED && plantedToday < 12; p += 1) {
+    for (let p = 0; p < PLOTS_PER_BED && plantedToday < 12; p++) {
       for (const b of order) {
         if (plantedToday >= 12) break;
         if (plotAt(state, b, p) || (b * PLOTS_PER_BED + p + state.day) % 5 === 4) continue;
@@ -128,7 +122,7 @@ export function playScriptedDay(state) {
         if (state.day <= 12 && !hasSunmelon && (state.seeds.sunmelon || 0) > 0) pick = CROP_BY_ID.sunmelon;
         state.selectedSeed = pick.id;
         plant(state, b, p);
-        if (plotAt(state, b, p)) plantedToday += 1;
+        if (plotAt(state, b, p)) plantedToday++;
       }
     }
   }
@@ -139,7 +133,7 @@ export function playScriptedDay(state) {
   }
 }
 
-/** One scripted day for harnesses: play the day, then end it. */
+/** One scripted day for harnesses. */
 export function stepCanonical(state) {
   playScriptedDay(state);
   advanceDay(state);
@@ -155,10 +149,10 @@ function buildCanonicalRun(state) {
     if (state.day === 8) snaps.fair = structuredClone(state);
     if (state.day === COVER_DAY) {
       snaps.cover = structuredClone(state);
-      // Mirror the cover scene's own harvest-and-sell in the run itself, so the
-      // earnings the cover prints are the same earnings later scenes inherit.
-      outer: for (let b = 0; b < BED_COUNT; b += 1) {
-        for (let p = 0; p < PLOTS_PER_BED; p += 1) {
+      // Mirror the cover's harvest-and-sell in the run itself, so
+      // later scenes inherit the earnings it prints.
+      outer: for (let b = 0; b < BED_COUNT; b++) {
+        for (let p = 0; p < PLOTS_PER_BED; p++) {
           if (plotAt(state, b, p) && stageAt(state, b, p) >= 4) {
             harvest(state, b, p);
             sellCrate(state);
@@ -172,7 +166,7 @@ function buildCanonicalRun(state) {
   return snaps;
 }
 
-/** Load a snapshot into the live state object (same shape, field by field). */
+/** Load a snapshot into the live state object. */
 function loadSnap(state, snap) {
   for (const key of Object.keys(state)) delete state[key];
   Object.assign(state, structuredClone(snap));
@@ -185,28 +179,26 @@ export function stageShot(name, state, view) {
   const snaps = buildCanonicalRun(state);
 
   if (name === 'fair') {
-    // The morning after the First Bloom Fair: the fair results sheet opens over
-    // the garden, printed from the run's own settled fair (60 pts, rank 2/7).
+    // The morning after the First Bloom Fair: the results sheet
+    // from the run's own settled fair.
     loadSnap(state, snaps.fair);
     state.focus = { bed: 0, plot: 1 };
     view.gardener = { ...gardenerSpot(0, 1) };
+    view.dayPhase = 0.3; // late morning
     return 'summary';
   }
 
   if (name === 'night') {
-    // The evening of Day 11, then the REAL night runs — the summary that opens
-    // is the game's own, and its per-bed report is the night just played. The
-    // tank is pinned near full and the beds pinned dry through state, so the
-    // night is a real SUNFALL: the release flows down the terraces (and tops
-    // the beds up before the night's growth reads their moisture).
+    // The evening of Day 11, then the REAL night runs — the summary
+    // is the game's own. Tank pinned full, beds dry: a real SUNFALL.
     loadSnap(state, snaps.night);
     state.tank = 46;
     for (const bed of state.beds) bed.moisture = 35;
     advanceDay(state);
     state.focus = { bed: 0, plot: 1 };
     view.gardener = { ...gardenerSpot(0, 1) };
-    // The night sheet docks to the side, so the dusk garden and its SUNFALL
-    // streams carry the frame; the numbers stay in the sheet beside them.
+    // The night sheet docks to the side, so the dusk garden and
+    // its SUNFALL streams carry the frame.
     document.getElementById('summaryPanel').classList.add('sideSheet');
     return 'summary';
   }
@@ -215,24 +207,24 @@ export function stageShot(name, state, view) {
     loadSnap(state, snaps.market);
     state.focus = { bed: 3, plot: 1 };
     view.gardener = { ...gardenerSpot(3, 1) };
+    view.dayPhase = 0.62; // afternoon
     return 'shop';
   }
 
-  // cover (default): the cover morning of the year — the Lantern Fair tomorrow,
-  // a storm front on the bill, the beds at their fullest and the tank run dry.
+  // cover (default): the cover morning — Lantern Fair tomorrow,
+  // storm on the bill, beds fullest, tank run dry.
   loadSnap(state, snaps.cover);
+  view.dayPhase = 0.18; // morning — under the day's storm front, grey and early
 
-  // The nemesis's standing from the run's own last settled fair, pinned on
-  // the cover's edge by the renderer — her name, rank and points are real.
+  // The nemesis's standing from the run's own last settled fair.
   const lastFair = state.fairLog[state.fairLog.length - 1];
   if (lastFair) {
     const mi = lastFair.rows.findIndex((row) => row.nemesis);
     if (mi >= 0) view.rival = { name: lastFair.rows[mi].name, rank: mi + 1, points: lastFair.rows[mi].points, day: lastFair.day };
   }
 
-  // Pin the strain through state: the fullest back bed was left dry, its best crop is
-  // wilting, the can holds one charge — the real pour below empties it — and the
-  // sun tank is nearly empty, so tomorrow's rain is the only refill coming.
+  // Pin the strain through state: fullest back bed dry, its best
+  // crop wilting, can at one charge, tank nearly empty.
   const dryBed = [2, 3].sort((a, z) => state.beds[z].plots.filter(Boolean).length - state.beds[a].plots.filter(Boolean).length)[0];
   state.beds[dryBed].moisture = 11;
   let wiltPlot = -1;
@@ -244,9 +236,8 @@ export function stageShot(name, state, view) {
   state.canLeft = 1;
   state.tank = 4;
 
-  // Ripen the six nearest-ready standing crops through their own progress
-  // fields, so the cover beds show the full spread — sprouts, greens, and a
-  // real ripe row for the harvest below to pick from.
+  // Ripen the six nearest-ready crops through their progress fields,
+  // so the cover shows the full spread and a ripe row.
   const nearly = [];
   state.beds.forEach((bed, b) => bed.plots.forEach((cell, p) => {
     if (cell) nearly.push({ b, p, cell, left: CROP_BY_ID[cell.cropId].days - cell.progress });
@@ -256,7 +247,7 @@ export function stageShot(name, state, view) {
     if (cell.progress < CROP_BY_ID[cell.cropId].days) cell.progress = CROP_BY_ID[cell.cropId].days;
   }
 
-  // REAL action 1 — water Bed 2 through the real code path; its floater is genuine.
+  // REAL action 1 — water Bed 2 through the real code path.
   const wetBed = 1;
   state.focus = { bed: wetBed, plot: 2 };
   view.gardener = { ...gardenerSpot(wetBed, 2) };
@@ -265,14 +256,13 @@ export function stageShot(name, state, view) {
   waterBed(state, wetBed);
   pourParticles(view, wetBed);
   const wet = plotCenter(wetBed, 2);
-  // The floater rides above the gardener's head (his 2x frame is tall), never
-  // across his face.
+  // The floater rides above the gardener's head, never across his face.
   addFloater(view, wet.x, Math.max(30, wet.y - 160), `-1 WATER · BED ${wetBed + 1} AT ${Math.round(state.beds[wetBed].moisture)}%`, '#1c5fbf'); // slot A — the live mapper's own words
 
-  // REAL action 2 — harvest a ripe crop and sell the crate; the gain floater is genuine.
+  // REAL action 2 — harvest a ripe crop, sell the crate.
   let soldLine = '';
-  outer: for (let b = 0; b < BED_COUNT; b += 1) {
-    for (let p = 0; p < PLOTS_PER_BED; p += 1) {
+  outer: for (let b = 0; b < BED_COUNT; b++) {
+    for (let p = 0; p < PLOTS_PER_BED; p++) {
       if (plotAt(state, b, p) && stageAt(state, b, p) >= 4) {
         const cropName = CROP_BY_ID[plotAt(state, b, p).cropId].name.toUpperCase();
         harvest(state, b, p);
@@ -284,7 +274,7 @@ export function stageShot(name, state, view) {
   }
   if (soldLine) addFloater(view, SLOT_B.x, SLOT_B.y, soldLine, '#b8860b'); // slot B
 
-  // Slot C — the stakes: under the wilting crop, inside its own bed's soil.
+  // Slot C — the stakes, under the wilting crop.
   if (wiltPlot >= 0) {
     const dry = plotCenter(dryBed, wiltPlot);
     addFloater(view, dry.x, dry.y + 36, 'WILTING!', '#d93a2b');
