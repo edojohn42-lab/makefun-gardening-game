@@ -7,19 +7,25 @@
 **SUNWARD ACRE** — a terraced sun-garden above a sea of cloud. Twenty-eight days to the
 Sunfest: earn **300 coins** of harvest sales before the market cart rolls home.
 
-**12 crops · 5 growth stages · 24 plots in 4 terraced beds · soil moisture that carries
-between days · 7 weathers & events · 9 upgrades · 12 feats · a 28-day season calendar.**
+**12 crops · 5 growth stages · 24 plots in 4 named beds · 6 rival growers · 4 fairs ·
+a pantry of preserves · soil moisture that carries between days · 7 weathers & events ·
+9 upgrades · 12 feats · a 28-day season calendar.**
 
 Twelve crops in three families ripen on 2-, 4-, 7- and 10-day schedules, each recognisable
-at every stage. Every bed keeps its own soil moisture overnight — rain is a gift, drought
-a threat, and a crop left dry wilts, then dies. Tomorrow is always telegraphed: crow
-mornings peck unguarded beds, beetle swarms chew leafing crops, storms bruise whatever
-ripe harvest you failed to bring in. Water deep, plant against the calendar, sell on
-market days.
+at every stage, on four named beds — Sun Terrace, Clover Step, Dew Hollow, High Bed.
+Every bed keeps its own soil moisture overnight, and every morning opens with a night
+report, bed by bed: what grew, what ripened, what was lost. Tomorrow is always
+telegraphed: crow mornings peck unguarded beds, beetle swarms chew leafing crops, storms
+bruise whatever ripe harvest you failed to bring in. Water deep, plant against the
+calendar, sell on market days.
+
+Every week ends in a Garden Fair against six named rival growers — a 7-grower
+leaderboard, a rosette grade, two show classes, and a pantry line — and surplus harvest
+can be preserved into jars for fair points. The Sunfest on Day 28 is the final fair.
 
 Open `game/index.html` in a browser — no server, no network. Arrows/WASD move between
-plots, E tends (plant · water · harvest), Q waters a bed, S sells the crate, M opens the
-market, J the journal, G moves the scarecrow, N ends the day.
+plots, E tends (plant · water · harvest), Q waters a bed, S sells the crate, P preserves
+a jar, M opens the market, J the journal, G moves the scarecrow, N ends the day.
 
 ## Run it
 
