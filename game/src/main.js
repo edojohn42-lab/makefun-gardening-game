@@ -1,4 +1,4 @@
-// main.js — SUNWARD ACRE's day loop and interface: HUD rails, market, journal, sheets, input, floaters, render loop. Rules in garden/market/season.
+// main.js — day loop + interface: rails, market, journal, sheets, input. Rules in garden/market/season.
 
 import { CROPS, CROP_BY_ID, RULED_CROPS, STAGE_NAMES } from './crops.js';
 import {
@@ -11,6 +11,7 @@ import {
   SEASON_DAYS, SUNFEST_QUOTA, WEATHERS, isMarketDay, phaseOf,
 } from './season.js';
 import { JAR_TYPES, nextFairTeaser } from './fairs.js';
+import { CUSTOMERS, deliverOrder } from './orders.js';
 import { UPGRADES, UPGRADE_LINES, buySeed, buyUpgrade, crateBreakdown, crateValue, plantAdvice, sellCrate, sellPrice, upgradeOwned } from './market.js';
 import { CART_POS, addFloater, createView, drawGarden, plotCenter, pourParticles } from './render.js';
 import { sfxDay, sfxHarvest, sfxNo, sfxPlant, sfxSell, sfxWater, unlockAudio } from './audio.js';
@@ -26,8 +27,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('garden');
 const ctx = canvas.getContext('2d');
 
-/* ---------------- the vector icon set ----------------
- * 24-grid, round caps, currentColor, inline SVG — no emoji. */
+/* ---- the vector icon set: 24-grid, currentColor, inline SVG ---- */
 const ICON_PATHS = {
   sun: '<circle cx="12" cy="12" r="5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"><path d="M12 3V5M12 19v3M3 12H5M19 12h3M5 5l2 2M17 17 19 19M19 5l-2 2M7 17 5 19"/></g>',
   cloud: '<path fill="currentColor" d="M7 19a5 5 0 0 1-.5-9A6 6 0 0 1 17 9 4 4 0 0 1 18 19Z"/>',
@@ -45,7 +45,7 @@ const ICON_PATHS = {
 const icon = (name) => `<svg class="ic" viewBox="0 0 24 24">${ICON_PATHS[name] || ''}</svg>`;
 const WICON = { SUN: 'sun', CLOUD: 'cloud', RAIN: 'rain', STORM: 'storm', DROUGHT: 'drought', CROWS: 'bird', BEETLES: 'bug' };
 
-/** A crop's seed glyph: silhouette in its own two colours. */
+/** A crop's seed glyph, in its two colours. */
 const SEED_SHAPES = {
   bulb: (f, l) => `<circle cx="12" cy="15" r="6" fill="${f}"/><path d="M12 9.4C11 6.8 9 5.4 6.5 5.4c.3 2.7 1.8 4.3 4 4.7M12.5 9.6c.8-2.4 2.6-3.8 5-4-.2 2.6-1.6 4.2-3.7 4.6" fill="${l}"/>`,
   rosette: (f, l) => `<g fill="${l}"><ellipse cx="12" cy="9" rx="3" ry="4.6"/><ellipse cx="6.8" cy="14" rx="4.6" ry="3"/><ellipse cx="17.2" cy="14" rx="4.6" ry="3"/></g><circle cx="12" cy="13.5" r="3.4" fill="${f}"/>`,
@@ -57,7 +57,10 @@ const SEED_SHAPES = {
 };
 const seedIcon = (crop) => `<svg class="ic seed" viewBox="0 0 24 24">${(SEED_SHAPES[crop.shape] || SEED_SHAPES.bulb)(crop.fruit, crop.leaf)}</svg>`;
 
-/** Boot self-check: promised counts asserted against real data. */
+/** A customer's face for the order board: hair cap over a skin face, eyes, smile. */
+const portraitSVG = (cu) => `<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="10.5" r="7.6" fill="${cu.hair}"/><circle cx="12" cy="13.4" r="5.4" fill="${cu.skin}"/><path d="M6.6 13.4a5.4 5.4 0 0 1 10.8 0c-1.3-2.4-3-3.4-5.4-3.4s-4.1 1-5.4 3.4z" fill="${cu.hair}"/><g fill="#3d2c16"><circle cx="10" cy="14" r=".9"/><circle cx="14" cy="14" r=".9"/></g><path d="M10.2 16.6a2.4 2.4 0 0 0 3.6 0" stroke="#3d2c16" stroke-width=".9" fill="none" stroke-linecap="round"/></svg>`;
+
+/** Boot self-check: counts vs real data. */
 function selfCheck() {
   const checks = [
     ['crops', CROPS.length, 27],
@@ -73,6 +76,7 @@ function selfCheck() {
     ['fairs', FAIR_DAYS.length + 1, 7],
     ['named beds', BED_NAMES.length, 6],
     ['jar types', Object.keys(JAR_TYPES).length, 6],
+    ['customers', CUSTOMERS.length, 5],
   ];
   const bad = checks.filter(([, got, want]) => got !== want);
   if (bad.length) {
@@ -91,7 +95,7 @@ function say(text) {
   $('msgBar').textContent = text;
 }
 
-/** The headline: the most urgent true thing, in order. */
+/** The headline: most urgent true thing. */
 function headlineFor() {
   for (let b = 0; b < BED_COUNT; b++) {
     for (let p = 0; p < PLOTS_PER_BED; p++) {
@@ -131,8 +135,7 @@ function telegraphHTML() {
   return `TOMORROW: <b>${icon(WICON[key])} ${w.name.toUpperCase()}</b><br>${advice}${market}`;
 }
 
-/** One threat row of the planning bill: front, exposure, counter —
- *  ANSWERED only when state really answers it. */
+/** One threat row: ANSWERED only when state answers it. */
 function threatRow(key) {
   if (key === 'CROWS') {
     if (state.birdGuard) return '✔ ANSWERED — the fed birds are on watch tonight.';
@@ -166,8 +169,7 @@ function threatRow(key) {
   return '✔ A BOON — free water for every bed. <b>COUNTER-MOVE:</b> plant thirsty rows today.';
 }
 
-/** THE PLANNING BILL — the coming front and its counter, then the
- *  water and coin arithmetic. */
+/** THE PLANNING BILL — front, counter, water + coin sums. */
 function billHTML() {
   const FRONTS = ['STORM', 'DROUGHT', 'CROWS', 'BEETLES', 'RAIN'];
   const rows = [];
@@ -205,7 +207,7 @@ function billHTML() {
 const SEED_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
 const SEED_PAGES = Math.ceil(CROPS.length / SEED_KEYS.length);
 
-/** Rebuild every DOM panel from state. */
+/** Rebuild every DOM panel. */
 function refresh() {
   $('dayText').textContent = `${state.day} / ${SEASON_DAYS} · ${phaseOf(state.day).toUpperCase()}`;
   const w = WEATHERS[state.calendar[state.day - 1]];
@@ -272,9 +274,9 @@ function refresh() {
   $('msgBar').textContent = message;
 }
 
-/* ---------------- actions ---------------- */
+/* ---------- actions ---------- */
 
-/** The day's clock: each action walks the light dawn → dusk. */
+/** The day's clock: actions walk the light to dusk. */
 function tickTime() {
   view.dayPhase = Math.min(0.86, view.dayPhase + 0.055);
 }
@@ -287,12 +289,11 @@ function tendFocused() {
   say(result);
   tickTime();
   const c = plotCenter(bed, plot);
-  // Action floaters ride above the gardener's head, never across his face.
+  // Floaters ride overhead.
   const floaterY = Math.max(30, c.y - 160);
   if (!before && state.beds[bed].plots[plot]) { addFloater(view, c.x, floaterY, `-1 SEED · ${CROP_BY_ID[state.beds[bed].plots[plot].cropId].name.toUpperCase()} PLANTED`, '#2e7d46'); sfxPlant(); }
   else if (before && !state.beds[bed].plots[plot]) {
-    // The harvest: any live pour is cancelled outright — a pick must
-    // never play as a watering. Produce arcs plot → cart on gravity.
+    // The harvest: cancel any live pour; produce arcs to cart.
     view.wateringBed = -1;
     view.wateringUntil = 0;
     view.particles = view.particles.filter((p) => p.kind !== 'drop');
@@ -320,7 +321,7 @@ function pourFx(bed) {
   sfxWater();
 }
 
-/** Scatter the selected seed to the birds (B): its second use. */
+/** Scatter the selected seed to the birds (B). */
 function doFeedBirds() {
   const line = feedBirds(state);
   say(line);
@@ -333,7 +334,7 @@ function doFeedBirds() {
   refresh();
 }
 
-/** Fill the Sunfest boiler (F): the charge's second use. */
+/** Fill the Sunfest boiler (F). */
 function doFillBoiler() {
   const before = state.boiler;
   const line = fillBoiler(state);
@@ -356,8 +357,7 @@ function doWater() {
 }
 
 function doSell() {
-  // Read BEFORE the sale clears the crate, so the floater prints
-  // the sale's own arithmetic.
+  // Read BEFORE the sale clears the crate.
   const bd = crateBreakdown(state);
   const value = sellCrate(state);
   if (value > 0) {
@@ -371,7 +371,7 @@ function doSell() {
   refresh();
 }
 
-/** Preserve a harvested crop into a pantry jar (P). */
+/** Preserve into a jar (P). */
 function doPreserve() {
   const before = state.jars;
   const pointsBefore = state.weekPoints;
@@ -403,7 +403,7 @@ function moveScarecrow() {
   refresh();
 }
 
-/* ---------------- sheets ---------------- */
+/* ---------- sheets ---------- */
 
 const SHEETS = ['summaryPanel', 'shopPanel', 'journalPanel', 'endPanel'];
 
@@ -414,7 +414,7 @@ function closeSheets() {
   if (view.pose === 'wave') view.pose = 'idle';
 }
 
-/** A rival's terrace strip as printed dots. */
+/** A rival's strip as printed dots. */
 function stripHTML(strip) {
   if (!strip) return '';
   const dots = strip.map((cell) => cell
@@ -423,7 +423,7 @@ function stripHTML(strip) {
   return `<span class="strip">${dots}</span>`;
 }
 
-/** One fair's results: board, grade, classes, nemesis, pantry, banter. */
+/** One fair's results: board, grade, classes, nemesis. */
 function fairHTML(fair) {
   const rows = fair.rows.map((row, i) => {
     const rank = i + 1;
@@ -447,7 +447,7 @@ function fairHTML(fair) {
     <p><b>${nextFairTeaser(state)}</b></p>`;
 }
 
-/** The night, bed by bed: grew, ripened, lost — SUNFALL first. */
+/** The night, bed by bed. */
 function nightReportHTML(night) {
   const beds = night.beds || night.moisture.map((m, i) => ({
     name: BED_NAMES[i], grew: 0, ripe: 0, lost: 0, wilted: 0, moisture: m,
@@ -484,8 +484,7 @@ function renderSummary() {
     ${nightReportHTML(night)}
     ${night.fair ? '' : `<h3>TOMORROW</h3><p>${telegraphHTML()}</p>`}
     <div class="rowBtns"><button id="summaryOk">START DAY ${state.day} ⏎</button></div>`;
-  // Behind the sheet the garden performs the night: SUNFALL glow
-  // on a release night, the fair-day wave after a fair.
+  // Behind the sheet, the night plays.
   view.sunfall = !!(night.sunfallTotal > 0);
   view.sunfallFlows = night.sunfall || null;
   if (night.fair) view.pose = 'wave';
@@ -515,9 +514,20 @@ function renderShop() {
     return `<div class="upRow"><div><b>${up.name}</b> — ${up.price}c<br><span class="bl">${up.blurb}</span></div>
       <button data-buy-up="${up.id}" ${owned ? 'disabled' : ''}>${owned ? 'OWNED ✓' : `BUY — ${up.price}c`}</button></div>`;
   }).join('');
+  const board = `<h3>ORDER BOARD — FIVE CUSTOMERS · ${state.ordersFilled} FILLED · ${state.ordersLapsed} LAPSED · HARVEST, THEN DELIVER HERE</h3>
+    <div class="cards">${state.orders.length ? state.orders.map((o, i) => {
+      const crop = CROP_BY_ID[o.crop]; const cu = CUSTOMERS[o.cust];
+      const held = state.harvest[o.crop] || 0;
+      return `<div class="card"><div class="nm">${portraitSVG({ name: cu[0], skin: cu[2], hair: cu[3] })} ${cu[0]}</div>
+      <div class="fam">${cu[1]} · ${state.custFills[cu[0]] || 0} FILLED HERE</div>
+      <div><b>${o.qty} ${crop.name}</b> — ${o.unit}c EACH = ${o.qty * o.unit}c (MARKET ${crop.sell}c)</div>
+      <div class="adv ${o.due - state.day <= 1 ? 'late' : 'ok'}">DUE DAY ${o.due} · ${o.due - state.day} DAY${o.due - state.day === 1 ? '' : 'S'} LEFT · YOU HOLD ${held}</div>
+      <button data-deliver="${i}" ${held >= o.qty ? '' : 'disabled'}>DELIVER ${o.qty} ${crop.name.toUpperCase()}</button></div>`;
+    }).join('') : '<div class="card">No open orders — the next one posts at the end of a day.</div>'}</div>`;
   $('shopSheet').innerHTML = `
     <h1>${icon('cart')} THE MARKET CART</h1>
     <p class="big">Coins: ${state.coins} · Day ${state.day} of ${SEASON_DAYS} · Quota earned: ${state.earned} / ${SUNFEST_QUOTA}${isMarketDay(state.day) ? ' · <b>MARKET DAY: selling pays +25%</b>' : ''}</p>
+    ${board}
     <h3>SEEDS — ${CROPS.length} CROPS, 3 FAMILIES, 10 SCHEDULES, ${RULED_CROPS} WITH RULES OF THEIR OWN</h3>
     <div class="cards">${seedCards}</div>
     <h3>UPGRADES — 11 LINES</h3>
@@ -536,6 +546,15 @@ function renderShop() {
       refresh();
     });
   }
+  for (const btn of $('shopSheet').querySelectorAll('[data-deliver]')) {
+    btn.addEventListener('click', () => {
+      const r = deliverOrder(state, Number(btn.dataset.deliver));
+      say(r.line);
+      if (r.ok) { addFloater(view, CART_POS.x, CART_POS.y - 130, `+${r.pay} ORDER`, '#c98a12'); sfxSell(); }
+      renderShop();
+      refresh();
+    });
+  }
 }
 
 /** Year grade from earnings. */
@@ -546,8 +565,8 @@ function gradeFor() {
   return 'D';
 }
 
-/** The counted manifest line at the sheets' foot. */
-const MANIFEST_LINE = '27 CROPS · 21 RULES · 135 STAGES · 48 PLOTS · 6 NAMED BEDS · 2 ZONES · 6 RIVALS · 6 FAIRS + SUNFEST · 6 JAR TYPES · SUNFALL TANK · 7 WEATHERS · 11 UPGRADES · 21 FEATS · 56 DAYS · QUOTA 6500';
+/** The counted manifest line. */
+const MANIFEST_LINE = '27 CROPS · 21 RULES · 135 STAGES · 48 PLOTS · 6 NAMED BEDS · 2 ZONES · 5 CUSTOMERS · ORDER BOARD · 6 RIVALS · 6 FAIRS + SUNFEST · 6 JAR TYPES · SUNFALL TANK · 7 WEATHERS · 11 UPGRADES · 21 FEATS · 56 DAYS · QUOTA 6500';
 
 function renderJournal() {
   const calCells = state.calendar.map((key, i) => {
@@ -570,6 +589,8 @@ function renderJournal() {
     <div class="featGrid">${feats}</div>
     <h3>FAIRS — ${state.rosettes.length} OF 7 · ROSETTES ${state.rosettes.join(' · ') || '—'}</h3>
     <div class="logList">${state.fairLog.length ? state.fairLog.map((f) => `<div>DAY ${f.day} ${f.name}: ${f.points} PTS · RANK ${f.rank}/7 · GRADE ${f.grade} · ${f.jars} JAR${f.jars === 1 ? '' : 'S'} FROM THE PANTRY</div>`).join('') : '<div>No fair held yet — the first is at the end of Day 7.</div>'}</div>
+    <h3>ORDER BOOK — ${state.ordersFilled} FILLED · ${state.ordersLapsed} LAPSED · ${state.orders.length} OPEN</h3>
+    <div class="logList">${state.ordersLog.length ? state.ordersLog.map((line) => `<div>${line}</div>`).join('') : '<div>No orders yet — the first posts on Day 3.</div>'}</div>
     <h3>HARVEST &amp; MARKET LOG</h3>
     <div class="logList">${state.log.length ? state.log.map((line) => `<div>${line}</div>`).join('') : '<div>Nothing harvested yet.</div>'}</div>
     <div class="sheetManifest">${MANIFEST_LINE}</div>
@@ -597,7 +618,7 @@ function renderEnd() {
   $('againBtn').addEventListener('click', () => location.reload());
 }
 
-/* ---------------- input ---------------- */
+/* ---------- input ---------- */
 
 function sheetOpen() {
   return SHEETS.some((id) => $(id).classList.contains('open'));
@@ -674,7 +695,7 @@ $('shopBtn').addEventListener('click', () => { unlockAudio(); renderShop(); });
 $('journalBtn').addEventListener('click', () => { unlockAudio(); renderJournal(); });
 $('startBtn').addEventListener('click', () => { unlockAudio(); $('titleScreen').classList.remove('open'); });
 
-/* ---------------- loop ---------------- */
+/* ---------- loop ---------- */
 
 let last = performance.now();
 function frame(now) {
@@ -693,15 +714,14 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-/* ---------------- boot ---------------- */
+/* ---------- boot ---------- */
 
-/* Fill the static headings' data-ic icon marks. */
+/* Fill headings' icon marks. */
 for (const el of document.querySelectorAll('[data-ic]')) el.innerHTML = icon(el.dataset.ic);
 
 selfCheck();
 if (shotMode) {
-  // DIRECTOR mode: stage the run, open the scene's sheet, freeze
-  // floaters mid-flight, draw ONE frame.
+  // DIRECTOR mode: stage the run, draw ONE frame.
   const open = stageShot(params.get('shot'), state, view);
   view.floaters.forEach((f) => { f.age = 0.55; });
   if (open === 'summary') renderSummary();
@@ -716,5 +736,5 @@ if (shotMode) {
   requestAnimationFrame(frame);
 }
 
-// A handle for the headless playtest.
+// Playtest handle.
 window.__SUNWARD = { state, view };

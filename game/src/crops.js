@@ -1,24 +1,19 @@
 // crops.js — the catalogue: twenty-seven crops in three families, each
-// with its schedule, prices, silhouette and jar. Twenty-one carry a RULE.
+// with its schedule, prices, silhouette and jar. 21 carry a RULE.
 
 /** The five growth stages, in order. */
 export const STAGE_NAMES = ['Seed', 'Sprout', 'Leafing', 'Budding', 'Ripe'];
 
-/** Stage index for a crop at `progress` of `growDays`. */
+/** Stage index at `progress`. */
 export function stageOf(progress, growDays) {
   if (progress >= growDays) return 4;
   return Math.min(3, Math.floor((progress / growDays) * 5));
 }
 
 /**
- * The twenty-seven crops: `days` to ripe, `shape` the silhouette,
- * `leaf`/`fruit` colours, `jar` the pantry preserve. Rule flags
- * (enforced by garden/market, printed on the card):
- *   drink — bed dries faster · frugal — full step on half water ·
- *   deepRoot — full step at 25% soil · hardy — storm-proof ·
- *   fragile — bruises from Budding · pestBait — crows take it first ·
- *   sunDrunk — +½ on Sun days · rainLover — +½ on rainy nights ·
- *   fairStar — +50% fair points · moon — the Moon Terrace only.
+ * The 27 crops: `days` to ripe, `shape`, `leaf`/`fruit`, `jar`.
+ * Rule flags (enforced by garden/market, on the card): drink · frugal ·
+ * deepRoot · hardy · fragile · pestBait · sunDrunk · rainLover · fairStar · moon.
  */
 export const CROPS = [
   { id: 'dawnradish', name: 'Dawnradish', family: 'Roots', seed: 3, sell: 7, days: 1, shape: 'bulb', leaf: '#4caf50', fruit: '#f2f0e4', jar: 'pickle', frugal: true },
@@ -50,7 +45,7 @@ export const CROPS = [
   { id: 'gloamberry', name: 'Gloamberry', family: 'Fruits', seed: 11, sell: 31, days: 4, shape: 'bush', leaf: '#2f6d5a', fruit: '#b48ae0', jar: 'jam', moon: true },
 ];
 
-/** Rule wording lives once: derived from each crop's flag. */
+/** Rule wording, from each crop's flag. */
 const RULE_TEXT = {
   frugal: 'FRUGAL — a full step on half water; wilts only in dust',
   deepRoot: 'DEEP ROOT — full step at 25% soil, half at 10%',
@@ -71,6 +66,6 @@ for (const crop of CROPS) {
 /** Crop lookup by id. */
 export const CROP_BY_ID = Object.fromEntries(CROPS.map((crop) => [crop.id, crop]));
 
-/** How many crops carry a rule (printed, boot-checked). */
+/** Crops carrying a rule. */
 export const RULED_CROPS = CROPS.filter((crop) => crop.rule).length;
 

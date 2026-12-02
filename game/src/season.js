@@ -1,23 +1,23 @@
-// season.js — the 56-day year: two 28-day seasons, one deterministic
-// weather calendar, the Sunfest quota, tomorrow's telegraph.
+// season.js — the 56-day year: two seasons, one deterministic
+// weather calendar, quota, tomorrow's telegraph.
 
-/** Days in the year: Day 1 to the Sunfest on Day 56. */
+/** Days in the year: 1..56. */
 export const SEASON_DAYS = 56;
 
-/** The day the year turns to Harvest Moon. */
+/** The day the year turns. */
 export const SEASON_TURN = 28;
 
 
-/** Lifetime earnings that win the year. */
+/** Earnings that win the year. */
 export const SUNFEST_QUOTA = 6500;
 
-/** Market days pay a bonus on everything sold. */
+/** Market days pay a bonus. */
 export const MARKET_BONUS = 0.25;
 export function isMarketDay(day) {
   return day % 4 === 0;
 }
 
-/** The seven kinds of day the calendar can hold. */
+/** The seven kinds of day. */
 export const WEATHERS = {
   SUN: { name: 'Sun', evap: 18, rain: 0, note: 'Strong sun: beds dry fast.' },
   CLOUD: { name: 'Cloud', evap: 11, rain: 0, note: 'Soft light: gentle drying.' },
@@ -28,7 +28,7 @@ export const WEATHERS = {
   BEETLES: { name: 'Beetle swarm', evap: 14, rain: 0, note: 'Beetles chew leafing crops in beds with no sprinkler.' },
 };
 
-/** Deterministic RNG (mulberry32): a seed deals the same year. */
+/** Deterministic RNG (mulberry32). */
 export function rng(seed) {
   let a = seed >>> 0;
   return function next() {
@@ -39,8 +39,7 @@ export function rng(seed) {
   };
 }
 
-/** Deal a year calendar: 56 weather keys, gentle in week 1,
- *  harsher later; the Sunfest is always sunny. */
+/** Deal a year calendar: 56 keys; Sunfest sunny. */
 export function makeCalendar(seed) {
   const rand = rng(seed);
   const bag = ['SUN', 'SUN', 'SUN', 'CLOUD', 'CLOUD', 'RAIN'];
@@ -67,11 +66,10 @@ export function phaseOf(day) {
   return 'Sunfest Run';
 }
 
-/* ---------------- the fair circuit ---------------- */
+/* ---------- the fair circuit ---------- */
 
-/** The six weekly Fairs (Days 7, 14, 21, 35, 42, 49); the Sunfest
- *  is the seventh. One family pays double each week. */
-/** Fair targets: what a good week earns; rivals scale off them. */
+/** The six weekly Fairs (7, 14, 21, 35, 42, 49) + Sunfest. */
+/** Fair targets for rivals. */
 export const FAIR_DAYS = [7, 14, 21, 35, 42, 49];
 export const FAIR_TARGETS = { 7: 80, 14: 300, 21: 850, 35: 2200, 42: 5200, 49: 2900, 56: 8000 };
 export const FAIR_DOUBLE_FAMILY = { 7: 'Roots', 14: 'Greens', 21: 'Fruits', 35: 'Greens', 42: 'Fruits', 49: 'Roots', 56: 'Fruits' };
@@ -85,8 +83,7 @@ export const FAIR_NAMES = {
   56: 'THE SUNFEST',
 };
 
-/** The six rivals, in fair-table seed order. Mara Thistle is the
- *  NEMESIS: she grows by NEMESIS_BONUS on your top family. */
+/** The six rivals, seed order. Mara Thistle: NEMESIS. */
 export const RIVALS = [
   { name: 'Mara Thistle', base: 0.98, nemesis: true },
   { name: 'Bramwell Oakes', base: 0.92 },
@@ -96,10 +93,10 @@ export const RIVALS = [
   { name: 'Granny Sorrel', base: 0.68 },
 ];
 
-/** The nemesis's edge when she has read the week. */
+/** The nemesis's edge. */
 export const NEMESIS_BONUS = 0.08;
 
-/** A rival's fair score: target × base, seed-jittered. */
+/** A rival's fair score: target × base. */
 export function rivalScore(seed, fairDay, rivalIndex, mult = 1) {
   const rand = rng(seed * 1000 + fairDay * 31 + rivalIndex * 7);
   const jitter = 0.92 + rand() * 0.16;

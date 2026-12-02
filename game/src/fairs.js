@@ -1,12 +1,12 @@
-// fairs.js — the Fair circuit: weekly tally, 7-grower board, rosette
-// grade, two show classes, the nemesis who reads your week, banter.
+// fairs.js — the Fair circuit: tally, 7-grower board, rosette
+// grade, two show classes, the nemesis, banter.
 
 import {
   FAIR_DAYS, FAIR_DOUBLE_FAMILY, FAIR_NAMES, FAIR_TARGETS, NEMESIS_BONUS, RIVALS, rng, rivalScore,
 } from './season.js';
 import { CROP_BY_ID } from './crops.js';
 
-/** The six preserves: `points` in their week, coins at the Sunfest. */
+/** The six preserves. */
 export const JAR_TYPES = {
   pickle: { name: 'Pickled Roots', points: 8 },
   salt: { name: 'Herb Salt', points: 7 },
@@ -15,14 +15,14 @@ export const JAR_TYPES = {
   honey: { name: 'Honey Glaze', points: 12 },
   marmalade: { name: 'Moon Marmalade', points: 12 },
 };
-/** Coins a jar pays at the Sunfest. */
+/** Coins a jar pays. */
 export const JAR_SUNFEST_COINS = 6;
-/** A single sale this big wins Heaviest Truss. */
+/** A sale winning Heaviest Truss. */
 export const TRUSS_BAR = 40;
-/** This many fruit harvests in a week wins Best Berries. */
+/** Fruit harvests winning Best Berries. */
 export const BERRIES_BAR = 5;
 
-/** Rosette grade for a rank among seven growers. */
+/** Rosette grade by rank. */
 export function gradeForRank(rank) {
   if (rank === 1) return 'A';
   if (rank <= 3) return 'B';
@@ -30,8 +30,7 @@ export function gradeForRank(rank) {
   return 'D';
 }
 
-/** A rival's terrace strip: six plots drawn deterministically
- *  from the season seed, coloured by real crops. */
+/** A rival's strip: six plots. */
 export function rivalStrip(seed, fairDay, rivalIndex, points, target) {
   const rand = rng(seed * 7919 + fairDay * 131 + rivalIndex * 17);
   const fill = Math.max(0.25, Math.min(1, points / Math.max(1, target)));
@@ -46,7 +45,7 @@ export function rivalStrip(seed, fairDay, rivalIndex, points, target) {
   return cells;
 }
 
-/** One banter line per fair, from the real standings. */
+/** One banter line per fair. */
 const BANTER = {
   win: [
     (n) => `${n.toUpperCase()}: "Fine. FINE. The rosette looks better on your gate anyway."`,
@@ -77,12 +76,11 @@ function banterFor(result, prevRows) {
   return pick(topRival.name);
 }
 
-/** Settle the fair ending on `fairDay`; resets the week's counters. */
+/** Settle the fair on `fairDay`; reset week counters. */
 export function settleFair(state, fairDay) {
   const ours = state.weekPoints;
   const doubled = FAIR_DOUBLE_FAMILY[fairDay];
-  // The nemesis reads the week: if your top family is the doubled
-  // family, she has come for it on purpose.
+  // The nemesis reads the week: she targets your top family.
   const topFamily = Object.entries(state.weekFamilyHarvest)
     .sort((a, z) => z[1] - a[1])[0];
   const nemesisStruck = !!topFamily && topFamily[1] > 0 && topFamily[0] === doubled;

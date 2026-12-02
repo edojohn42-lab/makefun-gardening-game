@@ -1,11 +1,11 @@
-// market.js — the market cart: seed packets, tool upgrades, and
-// selling the crate. Prices bend on market days and with the Stall.
+// market.js — the market cart: seed packets, upgrades, and
+// selling the crate. Prices bend on market days, with the Stall.
 
 import { CROPS } from './crops.js';
 import { FAIR_DOUBLE_FAMILY, MARKET_BONUS, SEASON_DAYS, isMarketDay } from './season.js';
 import { CAN_TIERS, TANK_UPGRADED_CAP, checkFeats } from './garden.js';
 
-/** The eleven tool upgrades, in shop order. */
+/** The eleven upgrades. */
 export const UPGRADES = [
   { id: 'copper-can', name: 'Copper Can', price: 40, blurb: '6 water charges a day (from 4).' },
   { id: 'sunspout-can', name: 'Sunspout Can', price: 90, blurb: '10 charges a day. Needs the Copper Can.' },
@@ -17,10 +17,10 @@ export const UPGRADES = [
   { id: 'sluice', name: 'Brass Sluice', price: 45, blurb: 'On SUNFALL nights the beds dry at half rate.' },
 ];
 
-/** Total upgrade lines the manifest counts. */
+/** Total upgrade lines counted. */
 export const UPGRADE_LINES = 11;
 
-/** Sell-price multiplier in force today. */
+/** Sell-price multiplier today. */
 export function priceFactor(state) {
   let factor = 1;
   if (isMarketDay(state.day)) factor += MARKET_BONUS;
@@ -28,12 +28,12 @@ export function priceFactor(state) {
   return factor;
 }
 
-/** What one crop sells for right now. */
+/** What one crop sells for. */
 export function sellPrice(state, crop) {
   return Math.max(1, Math.round(crop.sell * priceFactor(state)));
 }
 
-/** Coins the whole crate would fetch now. */
+/** Coins the crate fetches. */
 export function crateValue(state) {
   let total = 0;
   for (const crop of CROPS) {
@@ -43,8 +43,7 @@ export function crateValue(state) {
   return total;
 }
 
-/** Fair points for a crate sale: one per coin, doubled family
- *  doubled, FAIR STAR +50%, bruised halved. */
+/** Fair points for a crate sale: family ×2, STAR +50%, bruised half. */
 export function cratePoints(state) {
   const doubled = FAIR_DOUBLE_FAMILY[nextFairDay(state.day)] || 'Roots';
   let points = 0;
@@ -59,7 +58,7 @@ export function cratePoints(state) {
   return points;
 }
 
-/** The sale's arithmetic, for floaters printing their maths. */
+/** The sale's arithmetic. */
 export function crateBreakdown(state) {
   let base = 0;
   for (const crop of CROPS) {
@@ -75,7 +74,7 @@ export function crateBreakdown(state) {
   };
 }
 
-/** The fair day this week's points belong to. */
+/** This week's fair day. */
 export function nextFairDay(day) {
   if (day <= 7) return 7;
   if (day <= 14) return 14;
@@ -86,7 +85,7 @@ export function nextFairDay(day) {
   return 56;
 }
 
-/** Sell the whole crate. Returns the coins gained. */
+/** Sell the whole crate. */
 export function sellCrate(state) {
   const value = crateValue(state);
   if (value <= 0) return 0;
@@ -104,7 +103,7 @@ export function sellCrate(state) {
   return value;
 }
 
-/** Buy one seed packet of a crop. */
+/** Buy one seed packet. */
 export function buySeed(state, crop) {
   if (state.coins < crop.seed) return `Not enough coins for ${crop.name} seed (${crop.seed}).`;
   state.coins -= crop.seed;
@@ -112,7 +111,7 @@ export function buySeed(state, crop) {
   return `Bought ${crop.name} seed for ${crop.seed} coins.`;
 }
 
-/** Whether an upgrade line can still be bought. */
+/** Whether an upgrade can be bought. */
 export function upgradeOwned(state, upgrade, bed = 0) {
   switch (upgrade.id) {
     case 'copper-can': return state.canTier >= 1;
@@ -127,7 +126,7 @@ export function upgradeOwned(state, upgrade, bed = 0) {
   }
 }
 
-/** Buy an upgrade. For the sprinkler, `bed` is its bed. */
+/** Buy an upgrade; sprinkler takes `bed`. */
 export function buyUpgrade(state, upgrade, bed = 0) {
   if (upgradeOwned(state, upgrade, bed)) return 'Already yours.';
   if (upgrade.id === 'sunspout-can' && state.canTier < 1) return 'Buy the Copper Can first.';
@@ -166,7 +165,7 @@ export function buyUpgrade(state, upgrade, bed = 0) {
   return `Bought ${upgrade.name} for ${upgrade.price} coins.`;
 }
 
-/** Planting advice for the shop card. */
+/** Planting advice. */
 export function plantAdvice(state, crop) {
   const ripeDay = state.day + crop.days;
   if (ripeDay > SEASON_DAYS) return { text: `TOO LATE — ripens Day ${ripeDay}, after the Sunfest`, late: true };
